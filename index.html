@@ -1,0 +1,1022 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IEEE Reference Checker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one working column — input sheet, then a proofing list of reference cards, then the clean IEEE list. */
+:root {
+  --bg: #f3f4f7;
+  --sheet: #ffffff;
+  --ink: #1b2033;
+  --muted: #5d6478;
+  --rule: #dfe2ea;
+  --accent: #2f3f9e;
+  --accent-ink: #ffffff;
+  --mark: #fff0a8;
+  --mark-ink: #3a2f00;
+  --ok: #1f7a4d;   --ok-bg: #e3f4ea;
+  --fix: #9a5b00;  --fix-bg: #fdf0da;
+  --bad: #b3261e;  --bad-bg: #fbe5e3;
+  --chip: #eceef5;
+  --font-ui: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-ref: "Literata", Georgia, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12141c; --sheet: #1b1e29; --ink: #e6e8f0; --muted: #9aa1b5; --rule: #2d3142;
+    --accent: #8f9cf0; --accent-ink: #10132a; --mark: #5a4d0c; --mark-ink: #fff3c4;
+    --ok: #6fd3a0; --ok-bg: #173527; --fix: #f2bd6b; --fix-bg: #3a2b12; --bad: #f2948d; --bad-bg: #3d1c1a; --chip: #262a38;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12141c; --sheet: #1b1e29; --ink: #e6e8f0; --muted: #9aa1b5; --rule: #2d3142;
+  --accent: #8f9cf0; --accent-ink: #10132a; --mark: #5a4d0c; --mark-ink: #fff3c4;
+  --ok: #6fd3a0; --ok-bg: #173527; --fix: #f2bd6b; --fix-bg: #3a2b12; --bad: #f2948d; --bad-bg: #3d1c1a; --chip: #262a38;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 15px/1.5 var(--font-ui);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 64px;
+}
+.wrap { max-width: 980px; margin: 0 auto; display: grid; gap: 22px; }
+header { display: grid; gap: 6px; }
+h1 { font: 600 1.75rem/1.15 var(--font-ref); margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+h2 { font: 600 0.78rem/1 var(--font-ui); text-transform: uppercase; letter-spacing: 0.09em; color: var(--muted); margin: 0; }
+.lede { color: var(--muted); margin: 0; max-width: 68ch; }
+.pattern { font: 0.82rem/1.5 var(--font-ref); color: var(--muted); border-left: 2px solid var(--rule); padding-left: 10px; margin: 4px 0 0; overflow-wrap: anywhere; }
+.pattern i { font-style: italic; }
+
+.sheet { background: var(--sheet); border: 1px solid var(--rule); border-radius: 10px; padding: 18px; display: grid; gap: 14px; min-width: 0; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.row.between { justify-content: space-between; }
+textarea {
+  width: 100%; min-height: 220px; resize: vertical; padding: 12px 14px;
+  font: 0.9rem/1.55 var(--font-ref); color: var(--ink); background: var(--bg);
+  border: 1px solid var(--rule); border-radius: 8px;
+}
+textarea:focus, input:focus, button:focus-visible, label.btn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.drop.over textarea { border-color: var(--accent); border-style: dashed; }
+button, label.btn {
+  font: 500 0.88rem/1 var(--font-ui); border-radius: 7px; padding: 9px 14px; cursor: pointer;
+  border: 1px solid var(--rule); background: var(--sheet); color: var(--ink);
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+}
+button:hover, label.btn:hover { border-color: var(--muted); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+button.primary:hover { filter: brightness(1.08); }
+button:disabled { opacity: 0.55; cursor: not-allowed; }
+button.small { padding: 6px 10px; font-size: 0.8rem; }
+button.link { border: 0; background: none; color: var(--accent); padding: 4px 2px; }
+label.btn input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.hint { color: var(--muted); font-size: 0.82rem; }
+.tag { font: 600 0.7rem/1 var(--font-ui); letter-spacing: 0.06em; text-transform: uppercase; padding: 4px 7px; border-radius: 4px; background: var(--chip); color: var(--muted); }
+
+details.settings summary { cursor: pointer; color: var(--muted); font-size: 0.85rem; }
+.settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 12px; }
+.settings-grid label { display: grid; gap: 4px; font-size: 0.8rem; color: var(--muted); }
+.settings-grid input { font: 0.85rem var(--font-mono); padding: 7px 9px; border-radius: 6px; border: 1px solid var(--rule); background: var(--bg); color: var(--ink); min-width: 0; }
+
+.progress { height: 4px; background: var(--chip); border-radius: 2px; overflow: hidden; }
+.progress > div { height: 100%; width: 0; background: var(--accent); transition: width .25s; }
+.summary { display: flex; flex-wrap: wrap; gap: 8px; }
+.filter { border-radius: 999px; padding: 7px 12px; font-size: 0.82rem; }
+.filter[aria-pressed="true"] { background: var(--ink); color: var(--sheet); border-color: var(--ink); }
+.filter b { font-variant-numeric: tabular-nums; }
+.banner { padding: 10px 14px; border-radius: 8px; background: var(--bad-bg); color: var(--bad); font-size: 0.88rem; }
+
+.list { display: grid; gap: 12px; }
+.card { background: var(--sheet); border: 1px solid var(--rule); border-radius: 10px; padding: 14px 16px; display: grid; gap: 10px; min-width: 0; }
+.card[data-status="corrected"] { border-left: 4px solid var(--fix); }
+.card[data-status="unverified"], .card[data-status="error"] { border-left: 4px solid var(--bad); }
+.card[data-status="verified"] { border-left: 4px solid var(--ok); }
+.card-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.num { font: 600 0.95rem var(--font-ref); font-variant-numeric: tabular-nums; min-width: 2.2em; }
+.pill { font: 600 0.72rem/1 var(--font-ui); letter-spacing: 0.04em; text-transform: uppercase; padding: 5px 8px; border-radius: 4px; }
+.pill.verified { background: var(--ok-bg); color: var(--ok); }
+.pill.corrected { background: var(--fix-bg); color: var(--fix); }
+.pill.unverified, .pill.error { background: var(--bad-bg); color: var(--bad); }
+.pill.pending, .pill.checking { background: var(--chip); color: var(--muted); }
+.src { font-size: 0.78rem; color: var(--muted); }
+.card-head .spacer { flex: 1; }
+.label { font: 600 0.7rem/1 var(--font-ui); text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 3px; }
+.orig { font: 0.86rem/1.55 var(--font-ref); color: var(--muted); overflow-wrap: anywhere; }
+.ieee { font: 0.95rem/1.6 var(--font-ref); overflow-wrap: anywhere; }
+mark { background: var(--mark); color: var(--mark-ink); border-radius: 2px; padding: 0 1px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.changes { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 0.85rem; }
+.changes li { display: grid; grid-template-columns: 7.5em 1fr; gap: 8px; }
+.changes .f { color: var(--muted); }
+.changes del { color: var(--bad); text-decoration-thickness: 1px; }
+.changes ins { text-decoration: none; color: var(--ink); }
+.notes { font-size: 0.82rem; color: var(--muted); margin: 0; padding-left: 18px; }
+.links { display: flex; flex-wrap: wrap; gap: 12px; font: 0.78rem var(--font-mono); }
+.links a { color: var(--accent); text-decoration: none; }
+.links a:hover { text-decoration: underline; }
+.cands { display: grid; gap: 8px; }
+.cand { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; padding: 9px 11px; border: 1px dashed var(--rule); border-radius: 8px; }
+.cand .t { font: 0.86rem/1.45 var(--font-ref); min-width: 0; overflow-wrap: anywhere; }
+.cand .s { font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.card textarea { min-height: 90px; }
+
+.final ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; font: 0.95rem/1.6 var(--font-ref); }
+.final li { display: grid; grid-template-columns: 2.8em 1fr; }
+.final li span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--ink); color: var(--sheet); padding: 9px 14px; border-radius: 8px; font-size: 0.85rem; opacity: 0; pointer-events: none; transition: opacity .2s; }
+.toast.on { opacity: 1; }
+@media (max-width: 560px) {
+  .changes li { grid-template-columns: 1fr; gap: 0; }
+  .cand { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>IEEE Reference Checker</h1>
+    <p class="lede">Paste or upload a reference list. Each entry is checked against Crossref, PubMed and OpenAlex, corrected where the record differs, and rewritten in IEEE style. Changed parts are highlighted so you can see exactly what was amended.</p>
+    <p class="pattern">A. B. Author, C. Author, and D. Author, “Title of article,” <i>Abbrev. Title of Journal</i>, vol. <i>x</i>, no. <i>x</i>, pp. <i>xxx–xxx</i>, Abbrev. Month, year, doi: <i>xxx</i>.</p>
+  </header>
+
+  <section class="sheet" aria-labelledby="in-h">
+    <div class="row between">
+      <h2 id="in-h">Your reference list</h2>
+      <span class="tag" id="example-tag" hidden>Example list</span>
+    </div>
+    <div class="drop" id="drop">
+      <textarea id="input" spellcheck="false" placeholder="Paste references here, one per line or numbered [1], [2] … BibTeX and RIS also work."></textarea>
+    </div>
+    <div class="row between">
+      <div class="row">
+        <button class="primary" id="run">Check references</button>
+        <label class="btn" for="file">Upload file<input type="file" id="file" accept=".txt,.md,.bib,.ris,.docx,text/plain"></label>
+        <button id="example">Load example</button>
+        <button id="clear" class="link">Clear</button>
+      </div>
+      <span class="hint" id="count-hint"></span>
+    </div>
+    <details class="settings">
+      <summary>Settings (optional)</summary>
+      <div class="settings-grid">
+        <label for="set-email">Contact email for API etiquette
+          <input id="set-email" type="email" placeholder="you@university.edu" autocomplete="email">
+        </label>
+        <label for="set-ncbi">NCBI API key (faster PubMed)
+          <input id="set-ncbi" type="text" placeholder="optional">
+        </label>
+        <label for="set-oa">OpenAlex API key
+          <input id="set-oa" type="text" placeholder="optional">
+        </label>
+      </div>
+      <p class="hint">Crossref and OpenAlex give faster, more reliable service to requests that include a contact email. Settings stay in this browser only.</p>
+    </details>
+  </section>
+
+  <section id="results" class="sheet" hidden aria-labelledby="res-h">
+    <div class="row between">
+      <h2 id="res-h">Checked references</h2>
+      <span class="hint" id="status-line"></span>
+    </div>
+    <div class="progress" aria-hidden="true"><div id="bar"></div></div>
+    <div id="banner" class="banner" hidden></div>
+    <div class="summary" id="filters" role="group" aria-label="Filter by result"></div>
+  </section>
+
+  <div class="list" id="list"></div>
+
+  <section id="final" class="sheet final" hidden aria-labelledby="fin-h">
+    <div class="row between">
+      <h2 id="fin-h">IEEE reference list</h2>
+      <div class="row">
+        <button id="copy-rich" class="small">Copy formatted</button>
+        <button id="copy-plain" class="small">Copy plain text</button>
+        <button id="dl-rtf" class="small">Download .rtf</button>
+        <button id="dl-txt" class="small">Download .txt</button>
+        <button id="dl-csv" class="small">Change log .csv</button>
+      </div>
+    </div>
+    <ol id="final-list"></ol>
+  </section>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+"use strict";
+/* ---------------------------------------------------------------- helpers */
+const $ = s => document.querySelector(s);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const MONTHS = ["Jan.", "Feb.", "Mar.", "Apr.", "May", "Jun.", "Jul.", "Aug.", "Sept.", "Oct.", "Nov.", "Dec."];
+const MONTH_IDX = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+const STOP = new Set("a an the of and or in on for to with by from at as is are via its into using based".split(" "));
+const stripDia = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "");
+const norm = s => stripDia(s).toLowerCase().replace(/<[^>]+>/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
+const toks = s => norm(s).split(" ").filter(w => w.length > 1 && !STOP.has(w));
+const decoder = document.createElement("textarea");
+function cleanText(s) {
+  if (!s) return "";
+  decoder.innerHTML = String(s).replace(/<[^>]+>/g, "");
+  return decoder.value.replace(/\s+/g, " ").trim();
+}
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("on"), 2200); }
+
+/* ---------------------------------------------------------------- settings */
+const settings = Object.assign({ email: "", ncbi: "", oa: "" }, store.get("irc.settings", {}));
+[["set-email", "email"], ["set-ncbi", "ncbi"], ["set-oa", "oa"]].forEach(([id, k]) => {
+  const el = document.getElementById(id); el.value = settings[k];
+  el.addEventListener("change", () => { settings[k] = el.value.trim(); store.set("irc.settings", settings); });
+});
+
+/* ---------------------------------------------------------------- HTTP with per-host pacing */
+const GAP = { "eutils.ncbi.nlm.nih.gov": 360, "api.crossref.org": 250, "api.openalex.org": 120 };
+const nextSlot = {};
+class NetError extends Error {}
+async function getRaw(url, as = "json") {
+  const host = new URL(url).host;
+  const gap = host === "eutils.ncbi.nlm.nih.gov" && settings.ncbi ? 110 : (GAP[host] || 100);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const now = Date.now(), at = Math.max(now, nextSlot[host] || 0);
+    nextSlot[host] = at + gap;
+    if (at > now) await sleep(at - now);
+    let r;
+    try { r = await fetch(url); }
+    catch (e) { if (attempt === 2) throw new NetError(host); await sleep(800 * (attempt + 1)); continue; }
+    if (r.status === 404) return null;
+    if (r.status === 429 || r.status >= 500) { if (attempt === 2) throw new NetError(host); await sleep(1500 * (attempt + 1)); continue; }
+    if (!r.ok) { if (r.status === 400) return null; throw new NetError(host); }
+    return as === "json" ? r.json() : r.text();
+  }
+  throw new NetError(host);
+}
+function withParams(base, params) {
+  const u = new URL(base);
+  for (const [k, v] of Object.entries(params)) if (v !== "" && v != null) u.searchParams.set(k, v);
+  return u.href;
+}
+const doiPath = d => d.split("/").map(encodeURIComponent).join("/");
+
+/* ---------------------------------------------------------------- Crossref */
+const CR_TYPES = { "journal-article": "journal", "proceedings-article": "conference", "book": "book", "edited-book": "book", "monograph": "book", "reference-book": "book", "book-chapter": "chapter", "book-section": "chapter", "book-part": "chapter", "reference-entry": "chapter", "posted-content": "preprint", "dissertation": "thesis", "report": "report" };
+const SERIES = /^(lecture notes|communications in computer|advances in intelligent|studies in|smart innovation|springer proceedings|ifip advances)/i;
+function fromCrossref(m) {
+  const d = (m["published-print"] || m["issued"] || m["published-online"] || {})["date-parts"]?.[0] || [];
+  const ct = (m["container-title"] || []).map(cleanText).filter(Boolean);
+  const container = ct.length > 1 ? (ct.find(c => !SERIES.test(c)) || ct[0]) : (ct[0] || "");
+  let title = cleanText((m.title || [])[0]);
+  const sub = cleanText((m.subtitle || [])[0]);
+  if (sub && !norm(title).includes(norm(sub))) title += ": " + sub;
+  const person = a => ({ given: a.given || "", family: a.family || "", name: a.name || "" });
+  return {
+    source: "Crossref", type: CR_TYPES[m.type] || "other",
+    authors: (m.author || []).map(person), editors: (m.editor || []).map(person),
+    title: title.replace(/\.$/, ""), container, containerShort: cleanText((m["short-container-title"] || [])[0]),
+    volume: m.volume || "", issue: m.issue || "", pages: m.page || "", articleNumber: m["article-number"] || "",
+    year: d[0] ? String(d[0]) : "", month: d[1] || 0, doi: m.DOI || "",
+    publisher: m.publisher || "", place: m["publisher-location"] || "", event: m.event?.location || "",
+    institution: m.institution?.[0]?.name || "", edition: m["edition-number"] || ""
+  };
+}
+const crUrl = (path, params = {}) => withParams("https://api.crossref.org" + path, { ...params, mailto: settings.email });
+async function crossrefDoi(doi) { const j = await getRaw(crUrl("/works/" + doiPath(doi))); return j?.message ? fromCrossref(j.message) : null; }
+async function crossrefSearch(q) { const j = await getRaw(crUrl("/works", { "query.bibliographic": q.slice(0, 400), rows: 5 })); return (j?.message?.items || []).map(fromCrossref); }
+
+/* ---------------------------------------------------------------- OpenAlex */
+const PARTICLES = new Set("van von der den de del della da di du dos das le la ter ten bin al el".split(" "));
+function splitName(full) {
+  const p = String(full || "").trim().split(/\s+/).filter(Boolean);
+  if (p.length < 2) return { given: "", family: p[0] || "" };
+  let i = p.length - 1;
+  while (i > 1 && PARTICLES.has(p[i - 1].toLowerCase())) i--;
+  return { given: p.slice(0, i).join(" "), family: p.slice(i).join(" ") };
+}
+const OA_TYPES = { article: "journal", "book-chapter": "chapter", book: "book", preprint: "preprint", dissertation: "thesis", report: "report" };
+function fromOpenAlex(w) {
+  const src = w.primary_location?.source || {};
+  let type = OA_TYPES[w.type] || "other";
+  if (type === "journal" && src.type === "conference") type = "conference";
+  const b = w.biblio || {};
+  const pd = (w.publication_date || "").split("-");
+  return {
+    source: "OpenAlex", type,
+    authors: (w.authorships || []).map(a => splitName(a.author?.display_name || a.raw_author_name)),
+    title: cleanText(w.display_name || w.title || "").replace(/\.$/, ""),
+    container: cleanText(src.display_name || ""), containerShort: "",
+    volume: b.volume || "", issue: b.issue || "",
+    pages: b.first_page ? (b.last_page && b.last_page !== b.first_page ? b.first_page + "-" + b.last_page : b.first_page) : "",
+    year: w.publication_year ? String(w.publication_year) : "", month: +pd[1] || 0,
+    doi: (w.doi || "").replace(/^https?:\/\/doi\.org\//i, ""),
+    pmid: (w.ids?.pmid || "").replace(/\D/g, ""), publisher: src.host_organization_name || "", openalex: (w.id || "").split("/").pop()
+  };
+}
+const oaUrl = (path, params = {}) => withParams("https://api.openalex.org" + path, { ...params, mailto: settings.email, api_key: settings.oa });
+async function openalexDoi(doi) { const j = await getRaw(oaUrl("/works/doi:" + doi)); return j?.id ? fromOpenAlex(j) : null; }
+async function openalexSearch(q) {
+  const clean = q.replace(/[,:;()"“”\[\]{}|!?*]/g, " ").replace(/\s+/g, " ").trim().slice(0, 250);
+  if (!clean) return [];
+  const j = await getRaw(oaUrl("/works", { search: clean, per_page: 5 }));
+  return (j?.results || []).map(fromOpenAlex);
+}
+
+/* ---------------------------------------------------------------- PubMed (NCBI E-utilities) */
+const ncbiUrl = (path, params) => withParams("https://eutils.ncbi.nlm.nih.gov/entrez/eutils/" + path, { ...params, tool: "ieee-reference-checker", email: settings.email, api_key: settings.ncbi });
+async function pubmedIdsFor(term, max = 1) {
+  const j = await getRaw(ncbiUrl("esearch.fcgi", { db: "pubmed", retmode: "json", retmax: max, term }));
+  return j?.esearchresult?.idlist || [];
+}
+function expandPages(p) {
+  if (!p) return "";
+  p = String(p).replace(/\s+/g, "").replace(/[‐‑‒—−]/g, "–").replace(/-+/g, "–");
+  const m = p.match(/^([A-Za-z]*)(\d+)–([A-Za-z]*)(\d+)$/);
+  if (m && m[4].length < m[2].length) return m[1] + m[2] + "–" + m[3] + m[2].slice(0, m[2].length - m[4].length) + m[4];
+  return p;
+}
+function fromPubmed(el) {
+  const q = sel => el.querySelector(sel)?.textContent?.trim() || "";
+  const mon = q("JournalIssue PubDate Month");
+  const medline = q("JournalIssue PubDate MedlineDate");
+  const doiEl = [...el.querySelectorAll("ArticleIdList > ArticleId")].find(a => a.getAttribute("IdType") === "doi")
+    || [...el.querySelectorAll("ELocationID")].find(a => a.getAttribute("EIdType") === "doi");
+  return {
+    source: "PubMed", type: "journal",
+    authors: [...el.querySelectorAll("AuthorList > Author")].map(a => {
+      const c = a.querySelector("CollectiveName")?.textContent;
+      if (c) return { name: c.trim(), given: "", family: "" };
+      const fore = a.querySelector("ForeName")?.textContent || (a.querySelector("Initials")?.textContent || "").split("").join(" ");
+      return { given: fore.trim(), family: (a.querySelector("LastName")?.textContent || "").trim(), name: "" };
+    }),
+    title: q("ArticleTitle").replace(/^\[(.*)\]\.?$/, "$1").replace(/\.$/, ""),
+    container: q("Journal > Title"), containerAbbr: q("Journal > ISOAbbreviation"),
+    volume: q("JournalIssue > Volume"), issue: q("JournalIssue > Issue"),
+    pages: expandPages(q("Pagination > MedlinePgn")),
+    year: q("JournalIssue PubDate Year") || (medline.match(/\d{4}/) || [""])[0],
+    month: MONTH_IDX[mon.slice(0, 3).toLowerCase()] || (+mon || 0),
+    doi: (doiEl?.textContent || "").trim(), pmid: q("MedlineCitation > PMID")
+  };
+}
+async function pubmedFetch(ids) {
+  if (!ids.length) return [];
+  const x = await getRaw(ncbiUrl("efetch.fcgi", { db: "pubmed", retmode: "xml", id: ids.join(",") }), "text");
+  if (!x) return [];
+  const doc = new DOMParser().parseFromString(x, "application/xml");
+  return [...doc.querySelectorAll("PubmedArticle")].map(fromPubmed);
+}
+async function pubmedSearch(P) {
+  const words = toks(P.title).filter(w => w.length > 2).slice(0, 12);
+  if (words.length < 3) return [];
+  let term = words.map(w => w + "[ti]").join(" AND ");
+  const fam = P.authors?.[0]?.family;
+  if (fam) term += ` AND ${norm(fam)}[au]`;
+  let ids = await pubmedIdsFor(term, 3);
+  if (!ids.length && fam) ids = await pubmedIdsFor(words.map(w => w + "[ti]").join(" AND "), 3);
+  return pubmedFetch(ids);
+}
+
+/* ---------------------------------------------------------------- parsing what the user pasted */
+function cleanRef(s) {
+  return s.replace(/-\n(?=[a-z])/g, "").replace(/\s*\n\s*/g, " ")
+    .replace(/^\s*(?:\[\d{1,4}\]|\(\d{1,4}\)|\d{1,4}[.)])\s+/, "").replace(/\s+/g, " ").trim();
+}
+function splitRefs(text) {
+  text = text.replace(/\r\n?/g, "\n").replace(/ /g, " ").trim();
+  if (!text) return [];
+  if (/^\s*@\w+\s*\{/m.test(text)) return parseBib(text);
+  if (/^TY {2}- /m.test(text)) return parseRIS(text);
+  const lines = text.split("\n");
+  const marker = /^\s*(?:\[\d{1,4}\]|\(\d{1,4}\)|\d{1,4}[.)])\s+/;
+  let chunks = [];
+  if (lines.filter(l => marker.test(l)).length >= 2) {
+    for (const l of lines) {
+      if (marker.test(l) || !chunks.length) chunks.push(l);
+      else if (l.trim()) chunks[chunks.length - 1] += "\n" + l;
+    }
+  } else if (/\n\s*\n/.test(text)) chunks = text.split(/\n\s*\n/);
+  else chunks = lines;
+  return chunks.map(cleanRef).filter(s => s.length > 12).map(raw => ({ raw, parsed: parseFree(raw) }));
+}
+function parseAuthors(seg) {
+  seg = String(seg || "").replace(/\bet\s+al\.?/ig, "").replace(/\s*(?:&|\band\b)\s*/g, ", ")
+    .replace(/\.\.\./g, "").replace(/^[,;\s]+|[,;.\s]+$/g, "");
+  if (!seg) return [];
+  if (/^[^,]+,\s+(?:[A-Z]\.\s?-?)+/.test(seg)) {               // APA: Family, A. B.
+    return [...seg.matchAll(/([^,]+?),\s+((?:[A-Z]\.\s?-?\s?)+)(?:,|$)/g)].map(m => ({ family: m[1].trim(), given: m[2].trim() }));
+  }
+  return seg.split(/\s*[,;]\s*/).filter(Boolean).map(p => {
+    let m;
+    if ((m = p.match(/^(.+?)\s+([A-Z]{1,4})$/))) return { family: m[1], given: m[2].split("").join(" ") };       // Vancouver: Smith AB
+    if ((m = p.match(/^((?:[A-Z][a-z]?\.\s*-?\s*)+)(.+)$/))) return { family: m[2].trim(), given: m[1].trim() };  // IEEE: A. B. Smith
+    return splitName(p);
+  }).filter(a => a.family && a.family.length < 40);
+}
+function parseFree(raw) {
+  const P = {};
+  let m;
+  if ((m = raw.match(/\b(10\.\d{4,9}\/[^\s"<>]+)/i))) P.doi = m[1].replace(/[.,;)\]]+$/, "").toLowerCase();
+  if ((m = raw.match(/PMID:?\s*(\d{5,9})/i))) P.pmid = m[1];
+  if ((m = raw.match(/arXiv:\s*(\d{4}\.\d{4,5})/i))) P.arxiv = m[1];
+  const b = raw.replace(/https?:\/\/\S+/g, "").replace(/\bdoi:?\s*/ig, "").replace(/\b10\.\d{4,9}\/\S+/g, "")
+    .replace(/PMID:?\s*\d+/ig, "").replace(/PMCID:?\s*PMC\d+/ig, "").replace(/\[Online\]\.?|Available:?/ig, "")
+    .replace(/\s+/g, " ").replace(/[\s.,;]+$/, "").trim();
+  P.body = b;
+  if ((m = b.match(/\(((?:19|20)\d{2})[a-z]?\)/) || b.match(/(?:^|[\s.,;(])((?:19|20)\d{2})(?=[a-z]?(?:[\s.,;:)]|$))/))) P.year = m[1];
+
+  if ((m = b.match(/[“"]([^”"]{6,})[”"]/))) {                                   // IEEE-like: quoted title
+    P.title = m[1].replace(/[,.]\s*$/, "");
+    P.authorsSeg = b.slice(0, m.index).replace(/[,\s]+$/, "");
+    const after = b.slice(m.index + m[0].length).replace(/^[,\s]+/, "");
+    const c = after.match(/^(?:in\s+)?(.+?)(?:,\s*(?:vol\.|no\.|pp?\.|(?:19|20)\d{2}|[A-Z][a-z]{2,3}\.?\s+(?:19|20)\d{2})|$)/);
+    if (c) P.container = c[1].replace(/[.,\s]+$/, "");
+  } else if (/\((?:19|20)\d{2}[a-z]?\)/.test(b)) {                                       // APA / Harvard
+    const i = b.search(/\((?:19|20)\d{2}[a-z]?\)/);
+    P.authorsSeg = b.slice(0, i).trim();
+    const rest = b.slice(i).replace(/^\(\d{4}[a-z]?\)\.?\s*/, "");
+    const t = rest.match(/^(.+?[.?!])\s+(?=[A-Z])/);
+    if (t) {
+      P.title = t[1].replace(/\.$/, "");
+      const c = rest.slice(t[0].length).match(/^(?:In\s+)?(.+?)(?:,\s*\d|,\s*\(|\.\s|\s\(|$)/);
+      if (c) P.container = c[1].replace(/[.,\s]+$/, "");
+    } else P.title = rest;
+  } else {                                                                      // Vancouver: Authors. Title. Journal. Year;
+    const segs = b.split(/\.\s+(?=[A-Z0-9(\[])/);
+    if (segs.length >= 3) {
+      P.authorsSeg = segs[0]; P.title = segs[1];
+      P.container = segs[2].replace(/[\s.]*(?:19|20)\d{2}.*$/, "").trim();
+    } else if (segs.length === 2) { P.authorsSeg = segs[0]; P.title = segs[1]; }
+  }
+  if ((m = b.match(/\bvol\.\s*(\w+)/i))) P.volume = m[1];
+  if ((m = b.match(/\bno\.\s*(\w+)/i))) P.issue = m[1];
+  if ((m = b.match(/\bpp?\.\s*([A-Za-z]?\d+(?:\s*[-–—]\s*[A-Za-z]?\d+)?)/))) P.pages = m[1];
+  if (!P.volume && (m = b.match(/[;,]\s*(\d{1,5})\s*(?:\(([^)]{1,12})\))?\s*[:,]\s*([A-Za-z]?\d+(?:\s*[-–—]\s*[A-Za-z]?\d+)?)/))) {
+    P.volume = m[1]; if (m[2]) P.issue = m[2]; P.pages = P.pages || m[3];
+  }
+  P.authors = parseAuthors(P.authorsSeg);
+  P.etal = /\bet\s+al/i.test(P.authorsSeg || "");
+  return P;
+}
+function bibAuthors(s) {
+  return String(s || "").split(/\s+and\s+/i).map(a => a.trim()).filter(Boolean).map(a => {
+    if (a.includes(",")) { const [f, g] = a.split(/,\s*/); return { family: f, given: g || "" }; }
+    return a.toLowerCase() === "others" ? null : splitName(a);
+  }).filter(Boolean);
+}
+function structuredItem(F) {
+  const P = {
+    title: F.title || "", container: F.container || "", volume: F.volume || "", issue: F.issue || "",
+    pages: F.pages || "", year: (String(F.year || "").match(/\d{4}/) || [""])[0], doi: (F.doi || "").replace(/^https?:\/\/(dx\.)?doi\.org\//i, "").toLowerCase(),
+    pmid: F.pmid || "", authors: F.authors || [], authorsSeg: F.authorsSeg || "", etal: !!F.etal
+  };
+  const raw = [P.authorsSeg, P.title, P.container, [P.year, P.volume && (P.volume + (P.issue ? "(" + P.issue + ")" : "")), P.pages].filter(Boolean).join("; "), P.doi && "doi: " + P.doi]
+    .filter(Boolean).join(". ").replace(/\.\./g, ".");
+  return { raw, parsed: P };
+}
+function parseBib(text) {
+  return text.split(/(?=@\w+\s*\{)/).filter(e => /^@\w+\s*\{/.test(e.trim())).filter(e => !/^@(comment|string|preamble)/i.test(e.trim())).map(e => {
+    const f = {};
+    const re = /(\w+)\s*=\s*(?:\{((?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*)\}|"([^"]*)"|(\d+))/g;
+    let m;
+    while ((m = re.exec(e))) f[m[1].toLowerCase()] = (m[2] ?? m[3] ?? m[4] ?? "").replace(/[{}]/g, "").replace(/\s+/g, " ").trim();
+    return structuredItem({
+      title: f.title, container: f.journal || f.booktitle || f.journaltitle, volume: f.volume, issue: f.number || f.issue,
+      pages: (f.pages || "").replace(/--/g, "–"), year: f.year || f.date, doi: f.doi, pmid: f.pmid,
+      authors: bibAuthors(f.author), authorsSeg: (f.author || "").replace(/\s+and\s+/gi, ", "), etal: /\band others\b/i.test(f.author || "")
+    });
+  });
+}
+function parseRIS(text) {
+  return text.split(/^ER {2}-.*$/m).map(block => {
+    const f = {}; const au = [];
+    block.split("\n").forEach(l => {
+      const m = l.match(/^([A-Z][A-Z0-9]) {2}- ?(.*)$/); if (!m) return;
+      const [, k, v] = m;
+      if (k === "AU" || k === "A1") au.push(v.trim()); else if (!f[k]) f[k] = v.trim();
+    });
+    if (!f.TI && !f.T1) return null;
+    return structuredItem({
+      title: f.TI || f.T1, container: f.JO || f.JF || f.T2 || f.JA || f.BT, volume: f.VL, issue: f.IS,
+      pages: f.SP ? f.SP + (f.EP ? "–" + f.EP : "") : "", year: f.PY || f.Y1 || f.DA, doi: f.DO,
+      authors: au.map(a => a.includes(",") ? { family: a.split(",")[0].trim(), given: a.split(",").slice(1).join(" ").trim() } : splitName(a)),
+      authorsSeg: au.join("; ")
+    });
+  }).filter(Boolean);
+}
+
+/* ---------------------------------------------------------------- matching */
+function score(w, item) {
+  const raw = item.raw, P = item.parsed;
+  const rawSet = new Set(toks(raw));
+  const ct = toks(w.title);
+  if (!ct.length) return { total: 0, title: 0 };
+  const covA = ct.filter(t => rawSet.has(t)).length / ct.length;
+  let title = covA;
+  const pt = toks(P.title);
+  if (pt.length >= 3) { const cs = new Set(ct); title = (covA + pt.filter(t => cs.has(t)).length / pt.length) / 2; }
+  if (ct.length < 3 && norm(P.title) !== norm(w.title)) title *= 0.75;
+  const rawN = " " + norm(raw) + " ";
+  const first = w.authors?.[0];
+  const fam = first ? norm(first.family || first.name).split(" ").pop() : "";
+  const author = !w.authors?.length ? 0.5 : (fam && rawN.includes(" " + fam + " ") ? 1 : 0);
+  const y = +w.year;
+  const year = !y ? 0.5 : rawN.includes(" " + y + " ") ? 1 : (rawN.includes(" " + (y - 1) + " ") || rawN.includes(" " + (y + 1) + " ")) ? 0.6 : 0;
+  return { total: 0.65 * title + 0.2 * author + 0.15 * year, title, author, year };
+}
+const confident = s => s && s.total >= 0.78 && s.title >= 0.8;
+function searchText(item) {
+  return (item.parsed.body || item.raw).replace(/\b10\.\d{4,9}\/\S+/g, "").replace(/https?:\/\/\S+/g, "").trim();
+}
+function uniqueCands(list) {
+  const seen = new Set(); const out = [];
+  for (const c of list.sort((a, b) => b.s.total - a.s.total)) {
+    const k = c.w.doi || norm(c.w.title).slice(0, 80);
+    if (seen.has(k)) continue; seen.add(k); out.push(c);
+  }
+  return out;
+}
+
+async function enrich(w, notes) {
+  w = { ...w, authors: [...(w.authors || [])] };
+  if (w.type !== "journal" && w.type !== "other") return w;
+  try {
+    let pm = null;
+    if (w.source === "PubMed") return w;
+    let pmid = w.pmid;
+    if (!pmid && w.doi) pmid = (await pubmedIdsFor(w.doi + "[doi]"))[0];
+    if (pmid) pm = (await pubmedFetch([pmid]))[0];
+    if (pm && (!w.doi || !pm.doi || pm.doi.toLowerCase() === w.doi.toLowerCase())) {
+      w.pmid = pm.pmid;
+      if (pm.containerAbbr) w.containerAbbr = pm.containerAbbr;
+      ["volume", "issue", "pages", "year"].forEach(k => { if (!w[k] && pm[k]) w[k] = pm[k]; });
+      if (pm.pages && pm.pages.includes("–") && !/[-–]/.test(w.pages) && pm.pages.startsWith(w.pages)) w.pages = pm.pages;
+      if (!w.month && pm.month && pm.year === w.year) w.month = pm.month;
+      if (!w.authors.length && pm.authors.length) w.authors = pm.authors;
+      w.alsoIn = "PubMed";
+    }
+  } catch (e) { notes.push("PubMed could not be reached, so the journal abbreviation was generated locally."); }
+  return w;
+}
+
+async function verify(item) {
+  const P = item.parsed;
+  item.notes = []; item.candidates = []; item.match = null; item.chosen = false; item.useOriginal = false;
+  let netFails = 0;
+  const safe = async (fn, label) => { try { return await fn(); } catch (e) { if (e instanceof NetError) { netFails++; } return null; } };
+  let best = null;
+
+  if (P.doi) {
+    let w = await safe(() => crossrefDoi(P.doi));
+    if (!w) w = await safe(() => openalexDoi(P.doi));
+    if (!w) item.notes.push(`The DOI ${P.doi} did not resolve in Crossref or OpenAlex, so the reference was searched by its text.`);
+    else {
+      const s = score(w, item);
+      if (s.title >= 0.5 || toks(searchText(item)).length < 5) best = { w, s };
+      else { item.notes.push(`Your DOI points to “${w.title}”, which does not match the rest of the reference.`); item.candidates.push({ w, s }); }
+    }
+  }
+  if (!best && P.pmid) {
+    const w = (await safe(() => pubmedFetch([P.pmid])))?.[0];
+    if (w) { const s = score(w, item); if (s.title >= 0.5) best = { w, s }; else item.candidates.push({ w, s }); }
+  }
+  if (!best) {
+    const q = searchText(item);
+    let cands = ((await safe(() => crossrefSearch(q))) || []).map(w => ({ w, s: score(w, item) }));
+    cands = uniqueCands(cands.concat(item.candidates));
+    if (!confident(cands[0]?.s)) {
+      const pm = P.title ? (await safe(() => pubmedSearch(P))) || [] : [];
+      const oa = (await safe(() => openalexSearch(P.title && P.title.length > 15 ? P.title : q))) || [];
+      cands = uniqueCands(cands.concat([...pm, ...oa].map(w => ({ w, s: score(w, item) }))));
+    }
+    item.candidates = cands.slice(0, 4);
+    if (confident(cands[0]?.s)) best = cands[0];
+  }
+  if (best) {
+    item.match = await enrich(best.w, item.notes);
+    item.matchScore = best.s;
+    item.notes = item.notes.map(n => n.replace(/^Your DOI points to (“.*”), which does not match the rest of the reference\.$/, "Your DOI pointed to a different paper, $1, so it was replaced with the DOI of the matching record."));
+    if (P.doi && item.match.doi && P.doi !== item.match.doi.toLowerCase() && !item.notes.length)
+      item.notes.push("The DOI in your reference belongs to a different record; it was replaced with the DOI of the matching paper.");
+  }
+  item.netFailed = !best && netFails > 0 && !item.candidates.length;
+  finalize(item);
+}
+
+function fallbackWork(P) {
+  if (!P.title || !P.authors?.length) return null;
+  const c = P.container || "";
+  return {
+    source: "your reference", type: /\b(proc\.?|proceedings|conference|symposium|workshop)\b/i.test(c) ? "conference" : (c ? "journal" : "other"),
+    authors: P.authors, etal: P.etal, title: P.title, container: c.replace(/^in\s+/i, "").replace(/^Proc\.?\s+(of\s+(the\s+)?)?/i, ""), volume: P.volume || "", issue: P.issue || "",
+    pages: P.pages || "", year: P.year || "", doi: P.doi || "", fromOriginal: true
+  };
+}
+function finalize(item) {
+  const useMatch = item.match && !item.useOriginal;
+  item.work = useMatch ? item.match : fallbackWork(item.parsed);
+  item.segs = item.work ? buildIEEE(item.work) : [{ t: item.raw }];
+  item.changes = useMatch ? diff(item, item.work, item.segs) : [];
+  item.status = item.useOriginal ? "unverified" : useMatch ? (item.changes.length ? "corrected" : "verified") : (item.netFailed ? "error" : "unverified");
+  const changed = new Set(item.changes.map(c => c.field));
+  item.segs.forEach(s => s.hl = !!(s.f && changed.has(s.f)));
+}
+
+/* ---------------------------------------------------------------- what changed */
+function diff(item, w, segs) {
+  const used = segs.used;
+  const P = item.parsed, ch = [];
+  const rawN = " " + norm(item.raw) + " ";
+  const has = v => !!v && rawN.includes(" " + norm(v) + " ");
+  const add = (field, from, to) => ch.push({ field, from: from || "", to });
+  if (used.has("authors")) {
+    const fams = w.authors.map(a => norm(a.family || a.name)).filter(Boolean);
+    const shown = fams.length > 6 ? fams.slice(0, 1) : fams;
+    if (shown.some(f => !rawN.includes(" " + f + " "))) add("authors", P.authorsSeg, fmtAuthors(w.authors));
+  }
+  if (used.has("title") && !has(w.title)) add("title", P.title, w.title);
+  if (used.has("container")) {
+    const printed = segs.filter(s => s.f === "container").map(s => s.t).join("");
+    const names = [w.container, w.containerShort, w.containerAbbr, containerName(w), confName(w), printed].filter(Boolean);
+    const a = norm(abbreviate(String(P.container || "").replace(/^Proc\.?\s+/i, "")));
+    const sameVenue = n => { const b = norm(abbreviate(n)).replace(/^proc /, ""); return a && b && (a === b || (a.length > 8 && (b.includes(a) || a.includes(b)))); };
+    if (!names.some(n => has(n) || has(abbreviate(n)) || sameVenue(n))) add("container", P.container, printed);
+  }
+  for (const k of ["volume", "issue"]) {
+    if (!used.has(k) || !w[k]) continue;
+    if (P[k] ? norm(P[k]) !== norm(w[k]) : !has(w[k])) add(k, P[k], w[k]);
+  }
+  if (used.has("pages") && w.pages) {
+    const wp = expandPages(w.pages), [f, l] = wp.split("–");
+    const same = P.pages ? expandPages(P.pages) === wp : (has(f) && (!l || has(l)));
+    if (!same) add("pages", P.pages, wp);
+  }
+  if (used.has("articleNumber") && w.articleNumber && !has(w.articleNumber)) add("articleNumber", "", w.articleNumber);
+  if (used.has("year") && w.year && !rawN.includes(" " + w.year + " ")) add("year", P.year, w.year);
+  if (used.has("doi") && w.doi && (P.doi || "").toLowerCase() !== w.doi.toLowerCase()) add("doi", P.doi, w.doi);
+  return ch;
+}
+const FIELD_LABEL = { authors: "Authors", title: "Title", container: "Journal / venue", volume: "Volume", issue: "Issue", pages: "Pages", articleNumber: "Article no.", year: "Year", doi: "DOI" };
+
+/* ---------------------------------------------------------------- journal abbreviations (ISO 4 / IEEE word list) */
+const ABBR = Object.fromEntries(`academy:Acad.|academic:Acad.|acoustics:Acoust.|acoustical:Acoust.|advanced:Adv.|advances:Adv.|aeronautics:Aeronaut.|aerospace:Aerosp.|african:Afr.|agricultural:Agric.|agriculture:Agric.|american:Amer.|analysis:Anal.|analytical:Anal.|anatomy:Anat.|annals:Ann.|annual:Annu.|antennas:Antennas|applications:Appl.|applied:Appl.|architecture:Archit.|archives:Arch.|artificial:Artif.|association:Assoc.|astronomy:Astron.|atmospheric:Atmos.|australian:Aust.|automatic:Autom.|automation:Autom.|behavior:Behav.|behavioral:Behav.|behaviour:Behav.|biochemistry:Biochem.|biochemical:Biochem.|bioinformatics:Bioinformatics|biomedical:Biomed.|biomedicine:Biomed.|biophysical:Biophys.|biotechnology:Biotechnol.|british:Br.|bulletin:Bull.|canadian:Can.|cancer:Cancer|cardiovascular:Cardiovasc.|cell:Cell|cellular:Cell.|central:Cent.|chemical:Chem.|chemistry:Chem.|chinese:Chin.|circuits:Circuits|civil:Civ.|clinical:Clin.|cognitive:Cogn.|communication:Commun.|communications:Commun.|computation:Comput.|computational:Comput.|computer:Comput.|computers:Comput.|computing:Comput.|conference:Conf.|control:Control|cybernetics:Cybern.|dental:Dent.|design:Des.|development:Dev.|developmental:Dev.|devices:Devices|diagnostic:Diagn.|digital:Digit.|discovery:Discov.|disease:Dis.|diseases:Dis.|distributed:Distrib.|dynamics:Dyn.|earth:Earth|economic:Econ.|economics:Econ.|education:Educ.|educational:Educ.|electric:Elect.|electrical:Elect.|electromagnetic:Electromagn.|electronic:Electron.|electronics:Electron.|emerging:Emerg.|endocrinology:Endocrinol.|energy:Energy|engineering:Eng.|engineers:Eng.|environment:Environ.|environmental:Environ.|european:Eur.|evolution:Evol.|evolutionary:Evol.|experimental:Exp.|fluid:Fluid|forensic:Forensic|frontiers:Front.|fundamentals:Fundam.|general:Gen.|genetics:Genet.|geographical:Geogr.|geophysical:Geophys.|geoscience:Geosci.|global:Glob.|graphics:Graph.|health:Health|human:Hum.|imaging:Imag.|immunology:Immunol.|industrial:Ind.|industry:Ind.|infectious:Infect.|informatics:Inform.|information:Inf.|innovation:Innov.|institute:Inst.|instrumentation:Instrum.|instruments:Instrum.|integrated:Integr.|intelligence:Intell.|intelligent:Intell.|interaction:Interact.|interdisciplinary:Interdiscip.|internal:Intern.|international:Int.|internet:Internet|investigation:Invest.|japanese:Jpn.|journal:J.|knowledge:Knowl.|laboratory:Lab.|language:Lang.|learning:Learn.|letters:Lett.|machine:Mach.|machines:Mach.|magazine:Mag.|magnetic:Magn.|magnetics:Magn.|management:Manage.|manufacturing:Manuf.|materials:Mater.|mathematical:Math.|mathematics:Math.|measurement:Meas.|mechanical:Mech.|mechanics:Mech.|medical:Med.|medicine:Med.|methods:Methods|microwave:Microw.|modeling:Model.|modelling:Model.|molecular:Mol.|multimedia:Multimedia|national:Nat.|networking:Netw.|networks:Netw.|network:Netw.|neural:Neural|neuroscience:Neurosci.|nuclear:Nucl.|nursing:Nurs.|nutrition:Nutr.|operational:Oper.|optical:Opt.|optics:Opt.|optimization:Optim.|organization:Org.|pattern:Pattern|pediatric:Pediatr.|pediatrics:Pediatr.|pharmaceutical:Pharm.|philosophical:Philos.|photonics:Photon.|physical:Phys.|physics:Phys.|planning:Plan.|plant:Plant|polymer:Polym.|power:Power|practice:Pract.|proceedings:Proc.|processing:Process.|production:Prod.|programming:Program.|progress:Prog.|psychiatry:Psychiatry|public:Public|quantum:Quantum|quarterly:Quart.|radiation:Radiat.|recognition:Recognit.|reports:Rep.|research:Res.|resources:Resour.|review:Rev.|reviews:Rev.|robotics:Robot.|royal:R.|safety:Saf.|science:Sci.|sciences:Sci.|scientific:Sci.|security:Secur.|selected:Sel.|semiconductor:Semicond.|sensing:Sens.|sensors:Sens.|series:Ser.|signal:Signal|simulation:Simul.|social:Soc.|society:Soc.|software:Softw.|solid:Solid|statistical:Statist.|statistics:Statist.|structural:Struct.|studies:Stud.|surgery:Surg.|surgical:Surg.|sustainable:Sustain.|symposium:Symp.|systems:Syst.|technical:Tech.|technologies:Technol.|technology:Technol.|telecommunications:Telecommun.|theoretical:Theor.|theory:Theory|therapeutics:Ther.|therapy:Ther.|transactions:Trans.|transportation:Transp.|ultrasonics:Ultrason.|university:Univ.|vehicular:Veh.|vision:Vis.|visualization:Vis.|wireless:Wireless|workshop:Workshop`.split("|").map(p => p.split(":")));
+const ABBR_DROP = new Set(["of", "the", "and", "&", "in", "on", "for", "an", "a", "de", "la", "et"]);
+function abbrevWord(word) {
+  const m = word.match(/^([^A-Za-z]*)([A-Za-z][\w'-]*)([^A-Za-z]*)$/);
+  if (!m) return word;
+  const [, pre, core, post] = m;
+  if (/^[A-Z0-9]{2,}$/.test(core) || /[a-z][A-Z]/.test(core)) return word;      // IEEE, ACM, CVPR, eLife
+  const low = core.toLowerCase();
+  let ab = ABBR[low];
+  if (!ab && /ologi(?:cal|c)$/.test(low)) ab = core.replace(/ologi(?:cal|c)$/i, "ol.");
+  if (!ab && /ology$/.test(low)) ab = core.replace(/ology$/i, "ol.");
+  if (!ab) return word;
+  if (core[0] === core[0].toLowerCase()) ab = ab[0].toLowerCase() + ab.slice(1);
+  return pre + ab + post.replace(/^\./, "");
+}
+function abbreviate(name) {
+  name = String(name || "").trim();
+  const words = name.split(/\s+/);
+  if (words.filter(w => !ABBR_DROP.has(w.toLowerCase())).length <= 1) return name;
+  return words.filter((w, i) => !(i > 0 && ABBR_DROP.has(w.toLowerCase()))).map(abbrevWord).join(" ").replace(/\s+:/g, ":");
+}
+function containerName(w) {
+  if (w.containerAbbr) return w.containerAbbr;
+  const full = w.container || "", s = w.containerShort || "";
+  if (s && norm(s) !== norm(full)) {
+    if (s.includes(".")) return s;
+    const fw = norm(full).split(" ");
+    return s.split(/\s+/).map(x => { const l = norm(x); return l && fw.some(f => f.length > l.length && f.startsWith(l)) ? x + "." : x; }).join(" ");
+  }
+  return abbreviate(full);
+}
+function confName(w) {
+  let c = String(w.container || "").replace(/^Proceedings\s+of\s+(the\s+)?/i, "").replace(/^Proc\.?\s+(of\s+(the\s+)?)?/i, "")
+    .replace(/\s*[-–]\s*Proceedings$/i, "").replace(/^(?:19|20)\d{2}\s+/, "").trim();
+  return c ? "Proc. " + abbreviate(c) : "";
+}
+
+/* ---------------------------------------------------------------- IEEE formatting */
+function initials(given) {
+  return String(given || "").replace(/\./g, ". ").split(/\s+/).filter(Boolean)
+    .map(w => w.split("-").map(p => p ? p[0].toUpperCase() + "." : "").join("-")).join(" ");
+}
+const fmtOne = a => a.family ? (initials(a.given) + " " + a.family).trim() : (a.name || "");
+function fmtAuthors(list, etal) {
+  const n = (list || []).map(fmtOne).filter(Boolean);
+  if (!n.length) return "";
+  if (n.length > 6 || etal) return n[0] + " et al.";
+  if (n.length === 1) return n[0];
+  if (n.length === 2) return n[0] + " and " + n[1];
+  return n.slice(0, -1).join(", ") + ", and " + n[n.length - 1];
+}
+function buildIEEE(w) {
+  const parts = [], used = new Set();
+  const T = (t, f, i) => { if (f && t) used.add(f); return { t: String(t || ""), f: f || "", i: !!i }; };
+  const part = (segs, sep = ", ") => { segs = segs.filter(s => s && s.t); if (segs.length) parts.push({ segs, sep }); };
+  const quoted = t => [{ t: "“" }, T(t, "title"), { t: "”", close: true }];
+  const pageSeg = () => {
+    if (w.pages) { const p = expandPages(w.pages); return [{ t: p.includes("–") ? "pp. " : "p. " }, T(p, "pages")]; }
+    if (w.articleNumber) return [{ t: "Art. no. " }, T(w.articleNumber, "articleNumber")];
+    return [];
+  };
+  const yearSeg = withMonth => T((withMonth && w.month ? MONTHS[w.month - 1] + " " : "") + (w.year || "n.d."), "year");
+  const doiSeg = () => w.doi ? [{ t: "doi: " }, T(w.doi, "doi")] : [];
+  const pubSegs = () => [w.place ? { t: w.place + ": " } : null, T(w.publisher || "")].filter(Boolean);
+
+  const au = fmtAuthors(w.authors, w.etal);
+  if (au) part([T(au, "authors")]);
+  const arxivId = ((w.doi || "").match(/10\.48550\/arxiv\.(.+)$/i) || [])[1] || w.arxiv;
+  switch (w.type) {
+    case "book":
+      part([T(w.title, "title", true), w.edition ? { t: ", " + ordinal(w.edition) + " ed" } : null].filter(Boolean));
+      if (w.publisher) { part(pubSegs(), ". "); part([yearSeg()]); } else part([yearSeg()], ". ");
+      break;
+    case "chapter": {
+      part(quoted(w.title));
+      part([{ t: "in " }, T(w.container, "container", true)]);
+      const eds = (w.editors || []).length ? fmtAuthors(w.editors) + ", " + (w.editors.length > 1 ? "Eds" : "Ed") + "." : "";
+      if (eds) part([{ t: eds }]);
+      if (w.publisher) { part(pubSegs(), eds ? " " : ". "); part([yearSeg()]); } else part([yearSeg()]);
+      part(pageSeg());
+      break;
+    }
+    case "conference":
+      part(quoted(w.title));
+      part([{ t: "in " }, T(w.fromOriginal ? "Proc. " + abbreviate(w.container) : confName(w), "container", true)]);
+      if (w.event) part([{ t: w.event }]);
+      part([yearSeg(true)]);
+      part(pageSeg());
+      break;
+    case "preprint":
+      part(quoted(w.title));
+      part([{ t: arxivId ? "arXiv:" + arxivId : (w.institution || w.publisher || "Preprint") }]);
+      part([yearSeg(true)]);
+      break;
+    case "thesis":
+      part(quoted(w.title));
+      part([{ t: "Ph.D. dissertation" }]);
+      if (w.institution || w.publisher) part([{ t: w.institution || w.publisher }]);
+      part([yearSeg()]);
+      break;
+    case "journal":
+      part(quoted(w.title));
+      part([T(containerName(w), "container", true)]);
+      if (w.volume) part([{ t: "vol. " }, T(w.volume, "volume")]);
+      if (w.issue) part([{ t: "no. " }, T(w.issue, "issue")]);
+      part(pageSeg());
+      part([yearSeg(true)]);
+      break;
+    default:
+      part(quoted(w.title));
+      if (w.container) part([T(w.container, "container", true)]);
+      else if (w.publisher) part([{ t: w.publisher }]);
+      part(pageSeg());
+      part([yearSeg()]);
+  }
+  part(doiSeg());
+
+  const out = [];
+  parts.forEach((p, i) => {
+    if (i > 0) {
+      const last = out[out.length - 1];
+      if (last.close) {
+        const titleText = out[out.length - 2]?.t || "";
+        if (!/[?!]$/.test(titleText) && p.sep.trim()) out.splice(out.length - 1, 0, { t: p.sep.trim() });
+        out.push({ t: " " });
+      } else out.push({ t: /[.?!]$/.test(last.t) && p.sep.trim() === "." ? " " : p.sep });
+    }
+    out.push(...p.segs);
+  });
+  const last = out[out.length - 1];
+  if (last?.close) { if (!/[.?!]$/.test(out[out.length - 2].t)) out.splice(out.length - 1, 0, { t: "." }); }
+  else if (last && !/[.?!]$/.test(last.t)) out.push({ t: "." });
+  out.used = used;
+  return out;
+}
+const ordinal = n => { n = +n || n; if (typeof n !== "number") return n; const s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
+const segsHTML = (segs, marks = true) => segs.map(s => { let h = esc(s.t); if (s.i) h = "<i>" + h + "</i>"; if (marks && s.hl) h = "<mark>" + h + "</mark>"; return h; }).join("");
+const segsText = segs => segs.map(s => s.t).join("");
+
+/* ---------------------------------------------------------------- state + rendering */
+let items = [];
+let filter = "all";
+let running = false;
+
+const STATUS_TEXT = { pending: "Waiting", checking: "Checking", verified: "Verified", corrected: "Corrected", unverified: "Unverified", error: "Not reached" };
+function sourceLine(it) {
+  if (!it.work) return "";
+  if (it.work.fromOriginal) return "Formatted from your text";
+  return "Matched in " + it.work.source + (it.work.alsoIn ? " · " + it.work.alsoIn : "") + (it.chosen ? " · chosen by you" : "");
+}
+function candLabel(w) {
+  const a = w.authors?.[0] ? fmtOne(w.authors[0]) + (w.authors.length > 1 ? " et al." : "") : "";
+  return [a, "“" + w.title + "”", w.container, w.year].filter(Boolean).join(", ");
+}
+function cardHTML(it, idx) {
+  const st = it.status;
+  let h = `<div class="card-head"><span class="num">[${idx + 1}]</span><span class="pill ${st}">${STATUS_TEXT[st]}</span><span class="src">${esc(sourceLine(it))}</span><span class="spacer"></span>`;
+  if (!["pending", "checking"].includes(st)) {
+    if (it.match) h += `<button class="small" data-act="toggle">${it.useOriginal ? "Use verified version" : "Use my version"}</button>`;
+    h += `<button class="small" data-act="edit">${it.editing ? "Cancel" : "Edit"}</button>`;
+  }
+  h += `</div>`;
+  if (it.editing) {
+    h += `<div><textarea id="edit-${it.id}" aria-label="Edit reference ${idx + 1}">${esc(it.raw)}</textarea><div class="row" style="margin-top:8px"><button class="small primary" data-act="recheck">Check again</button></div></div>`;
+  } else {
+    h += `<div><div class="label">Your reference</div><div class="orig">${esc(it.raw)}</div></div>`;
+  }
+  if (it.segs) h += `<div><div class="label">IEEE</div><div class="ieee">${segsHTML(it.segs)}</div></div>`;
+  if (it.changes?.length) {
+    h += `<ul class="changes">` + it.changes.map(c => `<li><span class="f">${FIELD_LABEL[c.field]}</span><span>${c.from ? `<del>${esc(c.from)}</del> → ` : `<span class="hint">added</span> `}<ins>${esc(c.to)}</ins></span></li>`).join("") + `</ul>`;
+  }
+  const notes = [...(it.notes || [])];
+  if (st === "unverified" && !it.useOriginal) notes.unshift(it.candidates?.length ? "No confident match. If one of the records below is the right paper, choose it." : "No matching record was found in Crossref, PubMed or OpenAlex. Check the details by hand.");
+  if (st === "error") notes.unshift("The databases could not be reached for this reference. Check your connection and use Edit → Check again.");
+  if (notes.length) h += `<ul class="notes">${notes.map(n => `<li>${esc(n)}</li>`).join("")}</ul>`;
+  if (st === "unverified" && !it.useOriginal && it.candidates?.length) {
+    h += `<div class="cands">` + it.candidates.map((c, i) => `<div class="cand"><div class="t">${esc(candLabel(c.w))}<div class="s">${esc(c.w.source)} · match ${Math.round(c.s.total * 100)}%${c.w.doi ? " · " + esc(c.w.doi) : ""}</div></div><button class="small" data-act="pick" data-i="${i}">Use this match</button></div>`).join("") + `</div>`;
+  }
+  const w = it.work;
+  if (w && !w.fromOriginal) {
+    const links = [];
+    if (w.doi) links.push(`<a href="https://doi.org/${esc(w.doi)}" target="_blank" rel="noopener">doi.org/${esc(w.doi)}</a>`);
+    if (w.pmid) links.push(`<a href="https://pubmed.ncbi.nlm.nih.gov/${esc(w.pmid)}/" target="_blank" rel="noopener">PMID ${esc(w.pmid)}</a>`);
+    if (w.openalex) links.push(`<a href="https://openalex.org/${esc(w.openalex)}" target="_blank" rel="noopener">OpenAlex ${esc(w.openalex)}</a>`);
+    if (links.length) h += `<div class="links">${links.join("")}</div>`;
+  }
+  return h;
+}
+function renderCard(it) {
+  const idx = items.indexOf(it);
+  let el = document.getElementById("card-" + it.id);
+  if (!el) { el = document.createElement("article"); el.className = "card"; el.id = "card-" + it.id; $("#list").appendChild(el); }
+  el.dataset.status = it.status;
+  el.hidden = !(filter === "all" || it.status === filter || (filter === "unverified" && it.status === "error"));
+  el.innerHTML = cardHTML(it, idx);
+}
+function renderSummary() {
+  const c = { verified: 0, corrected: 0, unverified: 0 };
+  let done = 0;
+  items.forEach(it => { if (it.status in c) c[it.status]++; if (it.status === "error") c.unverified++; if (!["pending", "checking"].includes(it.status)) done++; });
+  $("#bar").style.width = items.length ? (100 * done / items.length) + "%" : "0";
+  $("#status-line").textContent = running ? `Checking ${done} of ${items.length}…` : `${items.length} references checked`;
+  const f = [["all", "All", items.length], ["corrected", "Corrected", c.corrected], ["unverified", "Unverified", c.unverified], ["verified", "Verified", c.verified]];
+  $("#filters").innerHTML = f.map(([k, l, n]) => `<button class="filter" data-filter="${k}" aria-pressed="${filter === k}">${l} <b>${n}</b></button>`).join("");
+  const errs = items.filter(i => i.status === "error").length;
+  const banner = $("#banner");
+  banner.hidden = !errs;
+  if (errs) banner.textContent = errs === items.length
+    ? "None of the databases could be reached. This page must be opened in a normal web browser with an internet connection."
+    : `${errs} reference${errs > 1 ? "s" : ""} could not be checked because a database did not respond. Use Edit → Check again on those entries.`;
+}
+function renderFinal() {
+  const ready = items.length && items.every(i => !["pending", "checking"].includes(i.status));
+  $("#final").hidden = !ready;
+  if (!ready) return;
+  $("#final-list").innerHTML = items.map((it, i) => `<li><span>[${i + 1}]</span><span>${segsHTML(it.segs, false)}</span></li>`).join("");
+}
+function renderAll() { $("#list").innerHTML = ""; items.forEach(renderCard); renderSummary(); renderFinal(); }
+
+/* ---------------------------------------------------------------- running */
+let nextId = 1;
+async function runAll() {
+  const parsed = splitRefs($("#input").value);
+  if (!parsed.length) { toast("Paste at least one reference first."); return; }
+  items = parsed.map(p => ({ ...p, id: nextId++, status: "pending" }));
+  running = true; filter = "all";
+  $("#run").disabled = true; $("#results").hidden = false;
+  renderAll();
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < items.length) {
+      const it = items[cursor++];
+      it.status = "checking"; renderCard(it);
+      try { await verify(it); } catch (e) { console.error(e); it.notes = ["Something went wrong while checking this reference: " + e.message]; it.match = null; it.netFailed = true; finalize(it); }
+      renderCard(it); renderSummary();
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  running = false; $("#run").disabled = false;
+  renderSummary(); renderFinal();
+}
+async function recheck(it) {
+  it.parsed = parseFree(it.raw); it.status = "checking"; it.editing = false; renderCard(it);
+  try { await verify(it); } catch (e) { it.notes = [e.message]; finalize(it); }
+  renderCard(it); renderSummary(); renderFinal();
+}
+
+$("#run").addEventListener("click", runAll);
+$("#list").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-act]"); if (!b) return;
+  const it = items.find(i => "card-" + i.id === b.closest(".card").id); if (!it) return;
+  const act = b.dataset.act;
+  if (act === "edit") { it.editing = !it.editing; renderCard(it); if (it.editing) document.getElementById("edit-" + it.id)?.focus(); }
+  else if (act === "recheck") { it.raw = document.getElementById("edit-" + it.id).value.replace(/\s+/g, " ").trim(); await recheck(it); }
+  else if (act === "toggle") { it.useOriginal = !it.useOriginal; finalize(it); renderCard(it); renderSummary(); renderFinal(); }
+  else if (act === "pick") {
+    const c = it.candidates[+b.dataset.i]; b.disabled = true; b.textContent = "Applying…";
+    it.match = await enrich(c.w, it.notes); it.matchScore = c.s; it.chosen = true;
+    it.notes = it.notes.filter(n => !/^Your DOI points/.test(n));
+    finalize(it); renderCard(it); renderSummary(); renderFinal();
+  }
+});
+$("#filters").addEventListener("click", e => {
+  const b = e.target.closest("[data-filter]"); if (!b) return;
+  filter = b.dataset.filter; items.forEach(renderCard); renderSummary();
+});
+
+/* ---------------------------------------------------------------- input: paste, upload, drop, example */
+const EXAMPLE = `1. LeCun Y, Bengio Y, Hinton G. Deep learning. Nature. 2016;521(7553):436-44.
+2. K. He, X. Zhang, S. Ren, and J. Sun, "Deep residual learning for image recognition," in Proc. IEEE Conf. Computer Vision and Pattern Recognition (CVPR), 2016, pp. 770-778.
+3. Ronneberger, O., Fischer, P., & Brox, T. (2015). U-Net: Convolutional networks for biomedical image segmentation. In Medical Image Computing and Computer-Assisted Intervention (pp. 234–241). Springer.
+4. Gulshan V, Peng L, Coram M, et al. Development and validation of a deep learning algorithm for detection of diabetic retinopathy in retinal fundus photographs. Journal of the American Medical Association. 2016;316(22):2402-10.
+5. Jumper J, Evans R, Pritzel A, Green T. Highly accurate protein structure prediction with AlphaFold. Nature 2021;596:583–589.
+6. Esteva A, Kuprel B, Novoa RA. Dermatologist level classification of skin cancer with deep neural network. Nature. 2017;542:115-118. doi:10.1038/nature21056`;
+const input = $("#input");
+function updateHint() {
+  const n = splitRefs(input.value).length;
+  $("#count-hint").textContent = n ? `${n} reference${n > 1 ? "s" : ""} found` : "";
+  $("#example-tag").hidden = input.value.trim() !== EXAMPLE.trim();
+}
+input.addEventListener("input", () => { store.set("irc.draft", input.value); updateHint(); });
+$("#example").addEventListener("click", () => { input.value = EXAMPLE; store.set("irc.draft", input.value); updateHint(); });
+$("#clear").addEventListener("click", () => { input.value = ""; store.set("irc.draft", ""); updateHint(); input.focus(); });
+
+async function readFile(file) {
+  const name = file.name.toLowerCase();
+  if (name.endsWith(".docx")) {
+    if (!window.mammoth) await new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"; s.onload = res; s.onerror = () => rej(new Error("Could not load the Word reader.")); document.head.appendChild(s); });
+    const r = await window.mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
+    return r.value;
+  }
+  return file.text();
+}
+async function takeFile(file) {
+  if (!file) return;
+  try { input.value = (await readFile(file)).trim(); store.set("irc.draft", input.value); updateHint(); toast(`Loaded ${file.name}`); }
+  catch (e) { toast(e.message || "That file could not be read."); }
+}
+$("#file").addEventListener("change", e => { takeFile(e.target.files[0]); e.target.value = ""; });
+const drop = $("#drop");
+drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("over"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("over"); takeFile(e.dataTransfer.files[0]); });
+
+/* ---------------------------------------------------------------- export */
+const finalPlain = () => items.map((it, i) => `[${i + 1}] ${segsText(it.segs)}`).join("\n");
+const finalHTML = () => `<ol style="list-style:none;padding:0;font-family:'Times New Roman',serif">` + items.map((it, i) => `<li>[${i + 1}] ${segsHTML(it.segs, false)}</li>`).join("") + `</ol>`;
+async function copy(plain, html) {
+  try {
+    if (html && window.ClipboardItem) await navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([plain], { type: "text/plain" }) })]);
+    else await navigator.clipboard.writeText(plain);
+    toast("Copied");
+  } catch {
+    const r = document.createRange(); r.selectNodeContents($("#final-list"));
+    const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+    toast("Press Ctrl+C / ⌘C to copy the selected list");
+  }
+}
+function download(name, text, type) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+const rtfEsc = s => s.replace(/[\\{}]/g, c => "\\" + c).replace(/[^\x00-\x7f]/g, c => `\\u${c.charCodeAt(0) > 32767 ? c.charCodeAt(0) - 65536 : c.charCodeAt(0)}?`);
+function rtf() {
+  const body = items.map((it, i) => `{\\pard\\li720\\fi-720\\tx720\\sa120 [${i + 1}]\\tab ` + it.segs.map(s => s.i ? `{\\i ${rtfEsc(s.t)}}` : rtfEsc(s.t)).join("") + `\\par}`).join("\n");
+  return `{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\f0\\fs20\n${body}\n}`;
+}
+function csv() {
+  const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const rows = [["Ref", "Status", "Field", "Original", "Corrected", "Source", "Your reference", "IEEE reference"]];
+  items.forEach((it, i) => {
+    const base = [i + 1, STATUS_TEXT[it.status]];
+    const tail = [it.work?.source || "", it.raw, segsText(it.segs)];
+    if (it.changes?.length) it.changes.forEach(c => rows.push([...base, FIELD_LABEL[c.field], c.from, c.to, ...tail]));
+    else rows.push([...base, "", "", "", ...tail]);
+  });
+  return rows.map(r => r.map(q).join(",")).join("\r\n");
+}
+$("#copy-rich").addEventListener("click", () => copy(finalPlain(), finalHTML()));
+$("#copy-plain").addEventListener("click", () => copy(finalPlain()));
+$("#dl-txt").addEventListener("click", () => download("references-ieee.txt", finalPlain(), "text/plain"));
+$("#dl-rtf").addEventListener("click", () => download("references-ieee.rtf", rtf(), "application/rtf"));
+$("#dl-csv").addEventListener("click", () => download("reference-changes.csv", "﻿" + csv(), "text/csv"));
+
+/* ---------------------------------------------------------------- start */
+input.value = store.get("irc.draft", "") || EXAMPLE;
+updateHint();
+</script>
+</body>
+</html>
