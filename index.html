@@ -101,6 +101,20 @@ details.settings summary { cursor: pointer; color: var(--muted); font-size: 0.85
 .card[data-status="corrected"] { border-left: 4px solid var(--fix); }
 .card[data-status="unverified"], .card[data-status="error"] { border-left: 4px solid var(--bad); }
 .card[data-status="verified"] { border-left: 4px solid var(--ok); }
+.card[data-flag="3"], .card[data-flag="2"] { border-left: 4px solid var(--bad); }
+.pill.flag3, .pill.flag2 { background: var(--bad); color: var(--sheet); }
+.pill.flag1 { background: var(--fix); color: var(--sheet); }
+.integrity { border-radius: 8px; padding: 10px 12px; display: grid; gap: 4px; font-size: 0.86rem; }
+.integrity.r3, .integrity.r2 { background: var(--bad-bg); color: var(--bad); }
+.integrity.r1 { background: var(--fix-bg); color: var(--fix); }
+.integrity strong { font-weight: 700; }
+.integrity a { color: inherit; font-family: var(--font-mono); font-size: 0.8rem; }
+.integrity .minor { color: var(--muted); font-size: 0.8rem; }
+.banner.flagged { background: var(--bad-bg); color: var(--bad); }
+.flagmark { font: 600 0.68rem/1 var(--font-ui); letter-spacing: 0.05em; text-transform: uppercase; padding: 3px 6px; border-radius: 4px; margin-left: 6px; vertical-align: 2px; white-space: nowrap; }
+.flagmark.r3, .flagmark.r2 { background: var(--bad); color: var(--sheet); }
+.flagmark.r1 { background: var(--fix); color: var(--sheet); }
+.check { display: inline-flex; gap: 6px; align-items: center; font-size: 0.82rem; color: var(--muted); }
 .card-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .num { font: 600 0.95rem var(--font-ref); font-variant-numeric: tabular-nums; min-width: 2.2em; }
 .pill { font: 600 0.72rem/1 var(--font-ui); letter-spacing: 0.04em; text-transform: uppercase; padding: 5px 8px; border-radius: 4px; }
@@ -145,7 +159,7 @@ mark { background: var(--mark); color: var(--mark-ink); border-radius: 2px; padd
 <div class="wrap">
   <header>
     <h1>IEEE Reference Checker</h1>
-    <p class="lede">Paste or upload a reference list. Each entry is checked against Crossref, PubMed and OpenAlex, corrected where the record differs, and rewritten in IEEE style. Changed parts are highlighted so you can see exactly what was amended.</p>
+    <p class="lede">Paste or upload a reference list. Each entry is checked against Crossref, PubMed and OpenAlex, screened for retractions and expressions of concern, corrected where the record differs, and rewritten in IEEE style. Changed parts are highlighted so you can see exactly what was amended.</p>
     <p class="pattern">A. B. Author, C. Author, and D. Author, “Title of article,” <i>Abbrev. Title of Journal</i>, vol. <i>x</i>, no. <i>x</i>, pp. <i>xxx–xxx</i>, Abbrev. Month, year, doi: <i>xxx</i>.</p>
   </header>
 
@@ -190,6 +204,7 @@ mark { background: var(--mark); color: var(--mark-ink); border-radius: 2px; padd
     </div>
     <div class="progress" aria-hidden="true"><div id="bar"></div></div>
     <div id="banner" class="banner" hidden></div>
+    <div id="flag-banner" class="banner flagged" hidden></div>
     <div class="summary" id="filters" role="group" aria-label="Filter by result"></div>
   </section>
 
@@ -206,6 +221,7 @@ mark { background: var(--mark); color: var(--mark-ink); border-radius: 2px; padd
         <button id="dl-csv" class="small">Change log .csv</button>
       </div>
     </div>
+    <label class="check" for="annotate" id="annotate-row" hidden><input type="checkbox" id="annotate"> Add retraction and concern notes to copied and downloaded lists</label>
     <ol id="final-list"></ol>
   </section>
 </div>
@@ -272,16 +288,50 @@ const doiPath = d => d.split("/").map(encodeURIComponent).join("/");
 
 /* ---------------------------------------------------------------- Crossref */
 const CR_TYPES = { "journal-article": "journal", "proceedings-article": "conference", "book": "book", "edited-book": "book", "monograph": "book", "reference-book": "book", "book-chapter": "chapter", "book-section": "chapter", "book-part": "chapter", "reference-entry": "chapter", "posted-content": "preprint", "dissertation": "thesis", "report": "report" };
+/* Retraction and concern notices. The data is the Retraction Watch database (published through Crossref),
+   which is the same source Cabanac's Feet of Clay detector uses, plus publishers' own Crossref notices and PubMed links. */
+const NOTICES = {
+  retraction: { rank: 3, label: "Retracted", notice: "Retraction" },
+  withdrawal: { rank: 3, label: "Withdrawn", notice: "Withdrawal" },
+  removal: { rank: 3, label: "Removed", notice: "Removal" },
+  partial_retraction: { rank: 2, label: "Partly retracted", notice: "Partial retraction" },
+  expression_of_concern: { rank: 1, label: "Expression of concern", notice: "Expression of concern" }
+};
+const MINOR_NOTICES = { correction: "Correction", erratum: "Erratum", corrigendum: "Corrigendum", reinstatement: "Reinstatement" };
+const PUBMED_UPDATE = { RetractionIn: "retraction", PartialRetractionIn: "partial_retraction", ExpressionOfConcernIn: "expression_of_concern", ErratumIn: "erratum" };
+const PUBMED_NOTICE = { RetractionOf: "retraction", PartialRetractionOf: "partial_retraction", ExpressionOfConcernFor: "expression_of_concern" };
+const SOURCE_NAME = { "retraction-watch": "Retraction Watch", publisher: "publisher notice in Crossref", pubmed: "PubMed", openalex: "OpenAlex" };
+const RETRACTED_PREFIX = /^\s*(?:retracted|withdrawn|(?:editorial\s+)?expression of concern)(?:\s+article)?\s*[:.\-–—]\s*/i;
+const NOTICE_TITLE = /^\s*(?:notice of\s+)?(?:retraction|retracted|expression of concern|editorial expression of concern|withdrawal|withdrawn|erratum|correction|corrigendum)\b|^faculty opinions recommendation/i;
+function mergeUpdates(a, b) {
+  const out = [];
+  for (const u of [...(a || []), ...(b || [])]) {
+    const same = out.find(o => o.type === u.type && (!o.doi || !u.doi || o.doi.toLowerCase() === u.doi.toLowerCase()));
+    if (!same) { out.push({ ...u }); continue; }
+    same.doi = same.doi || u.doi; same.pmid = same.pmid || u.pmid; same.note = same.note || u.note;
+    if (!same.date?.year && u.date?.year) same.date = u.date;
+    const srcs = new Set(String(same.source).split(",").concat(u.source)); same.source = [...srcs].join(",");
+  }
+  return out;
+}
+function integrity(updates) {
+  const serious = (updates || []).filter(u => NOTICES[u.type]).sort((x, y) => NOTICES[y.type].rank - NOTICES[x.type].rank);
+  const minor = (updates || []).filter(u => MINOR_NOTICES[u.type]);
+  return { rank: serious[0] ? NOTICES[serious[0].type].rank : 0, label: serious[0] ? NOTICES[serious[0].type].label : "", serious, minor };
+}
 const SERIES = /^(lecture notes|communications in computer|advances in intelligent|studies in|smart innovation|springer proceedings|ifip advances)/i;
 function fromCrossref(m) {
   const d = (m["published-print"] || m["issued"] || m["published-online"] || {})["date-parts"]?.[0] || [];
   const ct = (m["container-title"] || []).map(cleanText).filter(Boolean);
   const container = ct.length > 1 ? (ct.find(c => !SERIES.test(c)) || ct[0]) : (ct[0] || "");
-  let title = cleanText((m.title || [])[0]);
+  let title = cleanText((m.title || [])[0]).replace(RETRACTED_PREFIX, "");
   const sub = cleanText((m.subtitle || [])[0]);
   if (sub && !norm(title).includes(norm(sub))) title += ": " + sub;
   const person = a => ({ given: a.given || "", family: a.family || "", name: a.name || "" });
+  const when = u => { const p = u.updated?.["date-parts"]?.[0] || []; return { year: p[0] || 0, month: p[1] || 0, day: p[2] || 0 }; };
   return {
+    updates: (m["updated-by"] || []).map(u => ({ type: u.type, doi: u.DOI || "", source: u.source || "publisher", date: when(u) })),
+    noticeOf: (m["update-to"] || []).filter(u => NOTICES[u.type]).map(u => ({ doi: u.DOI, type: u.type })),
     source: "Crossref", type: CR_TYPES[m.type] || "other",
     authors: (m.author || []).map(person), editors: (m.editor || []).map(person),
     title: title.replace(/\.$/, ""), container, containerShort: cleanText((m["short-container-title"] || [])[0]),
@@ -312,6 +362,7 @@ function fromOpenAlex(w) {
   const b = w.biblio || {};
   const pd = (w.publication_date || "").split("-");
   return {
+    updates: w.is_retracted ? [{ type: "retraction", doi: "", source: "openalex", date: {} }] : [],
     source: "OpenAlex", type,
     authors: (w.authorships || []).map(a => splitName(a.author?.display_name || a.raw_author_name)),
     title: cleanText(w.display_name || w.title || "").replace(/\.$/, ""),
@@ -351,7 +402,14 @@ function fromPubmed(el) {
   const medline = q("JournalIssue PubDate MedlineDate");
   const doiEl = [...el.querySelectorAll("ArticleIdList > ArticleId")].find(a => a.getAttribute("IdType") === "doi")
     || [...el.querySelectorAll("ELocationID")].find(a => a.getAttribute("EIdType") === "doi");
+  const links = [...el.querySelectorAll("CommentsCorrections")].map(c => ({
+    ref: c.getAttribute("RefType"), pmid: c.querySelector("PMID")?.textContent?.trim() || "", note: c.querySelector("RefSource")?.textContent?.trim() || ""
+  }));
+  const updates = links.filter(l => PUBMED_UPDATE[l.ref]).map(l => ({ type: PUBMED_UPDATE[l.ref], doi: "", pmid: l.pmid, note: l.note, source: "pubmed", date: {} }));
+  const retractedType = [...el.querySelectorAll("PublicationType")].some(p => p.textContent.trim() === "Retracted Publication");
+  if (retractedType && !updates.some(u => u.type === "retraction")) updates.push({ type: "retraction", doi: "", source: "pubmed", date: {} });
   return {
+    updates, noticeOf: links.filter(l => PUBMED_NOTICE[l.ref]).map(l => ({ pmid: l.pmid, type: PUBMED_NOTICE[l.ref] })),
     source: "PubMed", type: "journal",
     authors: [...el.querySelectorAll("AuthorList > Author")].map(a => {
       const c = a.querySelector("CollectiveName")?.textContent;
@@ -525,6 +583,7 @@ function score(w, item) {
   const pt = toks(P.title);
   if (pt.length >= 3) { const cs = new Set(ct); title = (covA + pt.filter(t => cs.has(t)).length / pt.length) / 2; }
   if (ct.length < 3 && norm(P.title) !== norm(w.title)) title *= 0.75;
+  if (NOTICE_TITLE.test(w.title) && !NOTICE_TITLE.test(P.title || raw)) title *= 0.8;   // prefer the article over its notice
   const rawN = " " + norm(raw) + " ";
   const first = w.authors?.[0];
   const fam = first ? norm(first.family || first.name).split(" ").pop() : "";
@@ -562,10 +621,39 @@ async function enrich(w, notes) {
       if (pm.pages && pm.pages.includes("–") && !/[-–]/.test(w.pages) && pm.pages.startsWith(w.pages)) w.pages = pm.pages;
       if (!w.month && pm.month && pm.year === w.year) w.month = pm.month;
       if (!w.authors.length && pm.authors.length) w.authors = pm.authors;
+      w.updates = mergeUpdates(w.updates, pm.updates);
       w.alsoIn = "PubMed";
     }
   } catch (e) { notes.push("PubMed could not be reached, so the journal abbreviation was generated locally."); }
   return w;
+}
+/* Records found through PubMed or OpenAlex still get the Retraction Watch check through Crossref. */
+async function addCrossrefNotices(w, notes) {
+  if (w.source === "Crossref" || !w.doi) return w;
+  try {
+    const cr = await crossrefDoi(w.doi);
+    if (cr) w = { ...w, updates: mergeUpdates(w.updates, cr.updates) };
+  } catch (e) { notes.push("Crossref could not be reached, so the Retraction Watch check is incomplete for this reference."); }
+  return w;
+}
+/* A search can land on the retraction or concern notice itself; the reference should point at the article. */
+async function followNotice(w) {
+  const link = (w.noticeOf || [])[0];
+  if (!link) return null;
+  try {
+    if (link.doi) return await crossrefDoi(link.doi);
+    if (link.pmid) return (await pubmedFetch([link.pmid]))[0] || null;
+  } catch (e) {}
+  return null;
+}
+async function settleMatch(item, w) {
+  const notes = item.notes;
+  if (w.noticeOf?.length && !NOTICE_TITLE.test(item.parsed.title || "")) {
+    const orig = await followNotice(w);
+    if (orig) { notes.push(`The search found the ${NOTICES[w.noticeOf[0].type].notice.toLowerCase()} notice, so the article it applies to is cited instead.`); w = orig; }
+  }
+  w = await enrich(w, notes);
+  return addCrossrefNotices(w, notes);
 }
 
 async function verify(item) {
@@ -602,7 +690,7 @@ async function verify(item) {
     if (confident(cands[0]?.s)) best = cands[0];
   }
   if (best) {
-    item.match = await enrich(best.w, item.notes);
+    item.match = await settleMatch(item, best.w);
     item.matchScore = best.s;
     item.notes = item.notes.map(n => n.replace(/^Your DOI points to (“.*”), which does not match the rest of the reference\.$/, "Your DOI pointed to a different paper, $1, so it was replaced with the DOI of the matching record."));
     if (P.doi && item.match.doi && P.doi !== item.match.doi.toLowerCase() && !item.notes.length)
@@ -629,6 +717,7 @@ function finalize(item) {
   item.status = item.useOriginal ? "unverified" : useMatch ? (item.changes.length ? "corrected" : "verified") : (item.netFailed ? "error" : "unverified");
   const changed = new Set(item.changes.map(c => c.field));
   item.segs.forEach(s => s.hl = !!(s.f && changed.has(s.f)));
+  item.integrity = integrity(item.match?.updates);   // a retraction still applies when you keep your own version
 }
 
 /* ---------------------------------------------------------------- what changed */
@@ -822,9 +911,28 @@ function candLabel(w) {
   const a = w.authors?.[0] ? fmtOne(w.authors[0]) + (w.authors.length > 1 ? " et al." : "") : "";
   return [a, "“" + w.title + "”", w.container, w.year].filter(Boolean).join(", ");
 }
+function noticeDate(d) { return d?.year ? [d.day || "", d.month ? MONTHS[d.month - 1] : "", d.year].filter(Boolean).join(" ") : ""; }
+function noticeLink(u) {
+  if (u.doi) return `<a href="https://doi.org/${esc(u.doi)}" target="_blank" rel="noopener">doi: ${esc(u.doi)}</a>`;
+  if (u.pmid) return `<a href="https://pubmed.ncbi.nlm.nih.gov/${esc(u.pmid)}/" target="_blank" rel="noopener">PMID ${esc(u.pmid)}</a>`;
+  return "";
+}
+const sourceNames = s => String(s || "").split(",").map(x => SOURCE_NAME[x] || x).join(", ");
+function integrityHTML(ig) {
+  let h = `<div class="integrity r${ig.rank}">`;
+  if (ig.rank) {
+    const lead = ig.rank >= 2 ? "This paper has been " + ig.label.toLowerCase() + "." : "The publisher has issued an expression of concern about this paper.";
+    h += `<div><strong>${esc(lead)}</strong> Check whether it should still be cited.</div>`;
+    h += ig.serious.map(u => `<div>${esc(NOTICES[u.type].notice)} notice${noticeDate(u.date) ? ", " + esc(noticeDate(u.date)) : ""} · ${noticeLink(u) || esc(u.note || "")}${noticeLink(u) || u.note ? " · " : ""}source: ${esc(sourceNames(u.source))}</div>`).join("");
+  }
+  if (ig.minor.length) h += `<div class="minor">Also published: ${ig.minor.map(u => esc(MINOR_NOTICES[u.type]) + (noticeLink(u) ? " (" + noticeLink(u) + ")" : "")).join(", ")}</div>`;
+  if (ig.rank) h += `<div class="minor">This check uses the Retraction Watch data that the <a href="https://dbrech.irit.fr/pls/apex/f?p=9999:1" target="_blank" rel="noopener">Problematic Paper Screener</a>'s Feet of Clay detector relies on.</div>`;
+  return h + `</div>`;
+}
 function cardHTML(it, idx) {
   const st = it.status;
-  let h = `<div class="card-head"><span class="num">[${idx + 1}]</span><span class="pill ${st}">${STATUS_TEXT[st]}</span><span class="src">${esc(sourceLine(it))}</span><span class="spacer"></span>`;
+  const ig = it.integrity || { rank: 0 };
+  let h = `<div class="card-head"><span class="num">[${idx + 1}]</span><span class="pill ${st}">${STATUS_TEXT[st]}</span>${ig.rank ? `<span class="pill flag${ig.rank}">${esc(ig.label)}</span>` : ""}<span class="src">${esc(sourceLine(it))}</span><span class="spacer"></span>`;
   if (!["pending", "checking"].includes(st)) {
     if (it.match) h += `<button class="small" data-act="toggle">${it.useOriginal ? "Use verified version" : "Use my version"}</button>`;
     h += `<button class="small" data-act="edit">${it.editing ? "Cancel" : "Edit"}</button>`;
@@ -836,6 +944,7 @@ function cardHTML(it, idx) {
     h += `<div><div class="label">Your reference</div><div class="orig">${esc(it.raw)}</div></div>`;
   }
   if (it.segs) h += `<div><div class="label">IEEE</div><div class="ieee">${segsHTML(it.segs)}</div></div>`;
+  if (ig.rank || ig.minor?.length) h += integrityHTML(ig);
   if (it.changes?.length) {
     h += `<ul class="changes">` + it.changes.map(c => `<li><span class="f">${FIELD_LABEL[c.field]}</span><span>${c.from ? `<del>${esc(c.from)}</del> → ` : `<span class="hint">added</span> `}<ins>${esc(c.to)}</ins></span></li>`).join("") + `</ul>`;
   }
@@ -861,7 +970,8 @@ function renderCard(it) {
   let el = document.getElementById("card-" + it.id);
   if (!el) { el = document.createElement("article"); el.className = "card"; el.id = "card-" + it.id; $("#list").appendChild(el); }
   el.dataset.status = it.status;
-  el.hidden = !(filter === "all" || it.status === filter || (filter === "unverified" && it.status === "error"));
+  el.dataset.flag = it.integrity?.rank || 0;
+  el.hidden = !(filter === "all" || it.status === filter || (filter === "unverified" && it.status === "error") || (filter === "flagged" && it.integrity?.rank));
   el.innerHTML = cardHTML(it, idx);
 }
 function renderSummary() {
@@ -870,8 +980,17 @@ function renderSummary() {
   items.forEach(it => { if (it.status in c) c[it.status]++; if (it.status === "error") c.unverified++; if (!["pending", "checking"].includes(it.status)) done++; });
   $("#bar").style.width = items.length ? (100 * done / items.length) + "%" : "0";
   $("#status-line").textContent = running ? `Checking ${done} of ${items.length}…` : `${items.length} references checked`;
+  const flagged = items.filter(i => i.integrity?.rank);
   const f = [["all", "All", items.length], ["corrected", "Corrected", c.corrected], ["unverified", "Unverified", c.unverified], ["verified", "Verified", c.verified]];
+  if (flagged.length) f.push(["flagged", "Retracted or concern", flagged.length]);
   $("#filters").innerHTML = f.map(([k, l, n]) => `<button class="filter" data-filter="${k}" aria-pressed="${filter === k}">${l} <b>${n}</b></button>`).join("");
+  const fb = $("#flag-banner");
+  fb.hidden = !flagged.length;
+  if (flagged.length) {
+    const r = flagged.filter(i => i.integrity.rank >= 2).length, e = flagged.length - r;
+    const nums = flagged.map(i => "[" + (items.indexOf(i) + 1) + "]").join(", ");
+    fb.textContent = [r && `${r} reference${r > 1 ? "s have" : " has"} been retracted or withdrawn`, e && `${e} ${e > 1 ? "have expressions" : "has an expression"} of concern`].filter(Boolean).join(" and ") + `: ${nums}.`;
+  }
   const errs = items.filter(i => i.status === "error").length;
   const banner = $("#banner");
   banner.hidden = !errs;
@@ -883,7 +1002,18 @@ function renderFinal() {
   const ready = items.length && items.every(i => !["pending", "checking"].includes(i.status));
   $("#final").hidden = !ready;
   if (!ready) return;
-  $("#final-list").innerHTML = items.map((it, i) => `<li><span>[${i + 1}]</span><span>${segsHTML(it.segs, false)}</span></li>`).join("");
+  $("#annotate-row").hidden = !items.some(i => i.integrity?.rank);
+  $("#final-list").innerHTML = items.map((it, i) => `<li><span>[${i + 1}]</span><span>${segsHTML(outSegs(it), false)}${it.integrity?.rank && !annotateOn() ? `<span class="flagmark r${it.integrity.rank}">${esc(it.integrity.label)}</span>` : ""}</span></li>`).join("");
+}
+const annotateOn = () => $("#annotate").checked;
+/* With notes switched on, a flagged entry ends with e.g. "[Retracted. Retraction notice: doi: 10.xxxx]". */
+function outSegs(it) {
+  const ig = it.integrity;
+  if (!annotateOn() || !ig?.rank) return it.segs;
+  const u = ig.serious[0];
+  const ref = u.doi ? "doi: " + u.doi : u.pmid ? "PMID " + u.pmid : "";
+  const note = ig.rank >= 2 ? ig.label + (ref ? `. ${NOTICES[u.type].notice} notice: ${ref}` : "") : ig.label + (ref ? ": " + ref : "");
+  return [...it.segs, { t: ` [${note}]` }];
 }
 function renderAll() { $("#list").innerHTML = ""; items.forEach(renderCard); renderSummary(); renderFinal(); }
 
@@ -925,7 +1055,7 @@ $("#list").addEventListener("click", async e => {
   else if (act === "toggle") { it.useOriginal = !it.useOriginal; finalize(it); renderCard(it); renderSummary(); renderFinal(); }
   else if (act === "pick") {
     const c = it.candidates[+b.dataset.i]; b.disabled = true; b.textContent = "Applying…";
-    it.match = await enrich(c.w, it.notes); it.matchScore = c.s; it.chosen = true;
+    it.match = await settleMatch(it, c.w); it.matchScore = c.s; it.chosen = true;
     it.notes = it.notes.filter(n => !/^Your DOI points/.test(n));
     finalize(it); renderCard(it); renderSummary(); renderFinal();
   }
@@ -973,8 +1103,9 @@ drop.addEventListener("dragleave", () => drop.classList.remove("over"));
 drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("over"); takeFile(e.dataTransfer.files[0]); });
 
 /* ---------------------------------------------------------------- export */
-const finalPlain = () => items.map((it, i) => `[${i + 1}] ${segsText(it.segs)}`).join("\n");
-const finalHTML = () => `<ol style="list-style:none;padding:0;font-family:'Times New Roman',serif">` + items.map((it, i) => `<li>[${i + 1}] ${segsHTML(it.segs, false)}</li>`).join("") + `</ol>`;
+const finalPlain = () => items.map((it, i) => `[${i + 1}] ${segsText(outSegs(it))}`).join("\n");
+const finalHTML = () => `<ol style="list-style:none;padding:0;font-family:'Times New Roman',serif">` + items.map((it, i) => `<li>[${i + 1}] ${segsHTML(outSegs(it), false)}</li>`).join("") + `</ol>`;
+$("#annotate").addEventListener("change", renderFinal);
 async function copy(plain, html) {
   try {
     if (html && window.ClipboardItem) await navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([plain], { type: "text/plain" }) })]);
@@ -994,14 +1125,15 @@ function download(name, text, type) {
 }
 const rtfEsc = s => s.replace(/[\\{}]/g, c => "\\" + c).replace(/[^\x00-\x7f]/g, c => `\\u${c.charCodeAt(0) > 32767 ? c.charCodeAt(0) - 65536 : c.charCodeAt(0)}?`);
 function rtf() {
-  const body = items.map((it, i) => `{\\pard\\li720\\fi-720\\tx720\\sa120 [${i + 1}]\\tab ` + it.segs.map(s => s.i ? `{\\i ${rtfEsc(s.t)}}` : rtfEsc(s.t)).join("") + `\\par}`).join("\n");
+  const body = items.map((it, i) => `{\\pard\\li720\\fi-720\\tx720\\sa120 [${i + 1}]\\tab ` + outSegs(it).map(s => s.i ? `{\\i ${rtfEsc(s.t)}}` : rtfEsc(s.t)).join("") + `\\par}`).join("\n");
   return `{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\f0\\fs20\n${body}\n}`;
 }
 function csv() {
   const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const rows = [["Ref", "Status", "Field", "Original", "Corrected", "Source", "Your reference", "IEEE reference"]];
+  const rows = [["Ref", "Status", "Retraction / concern", "Notice", "Field", "Original", "Corrected", "Source", "Your reference", "IEEE reference"]];
   items.forEach((it, i) => {
-    const base = [i + 1, STATUS_TEXT[it.status]];
+    const u = it.integrity?.serious?.[0];
+    const base = [i + 1, STATUS_TEXT[it.status], it.integrity?.label || "", u ? (u.doi ? "doi: " + u.doi : u.pmid ? "PMID " + u.pmid : u.note || "") : ""];
     const tail = [it.work?.source || "", it.raw, segsText(it.segs)];
     if (it.changes?.length) it.changes.forEach(c => rows.push([...base, FIELD_LABEL[c.field], c.from, c.to, ...tail]));
     else rows.push([...base, "", "", "", ...tail]);

@@ -11,10 +11,24 @@ Paste or upload a reference list from a research paper. Each reference is checke
   - Looks up the DOI in [Crossref](https://www.crossref.org/), or searches Crossref by the reference text when there is no DOI.
   - Falls back to [PubMed](https://pubmed.ncbi.nlm.nih.gov/) and [OpenAlex](https://openalex.org/) when the Crossref match is weak.
   - Uses PubMed for official journal abbreviations and full page ranges.
+- **Screens for retractions and expressions of concern**, the same check that Guillaume Cabanac's *Feet of Clay* detector in the [Problematic Paper Screener](https://dbrech.irit.fr/pls/apex/f?p=9999:1) runs on reference lists. Details are under [Retraction and concern check](#retraction-and-concern-check).
 - **Corrects** authors, title, journal, volume, issue, pages, year and DOI. It flags DOIs that point to a different paper.
 - **Shows its work:** each reference gets a status (Verified, Corrected or Unverified). Your original appears next to the IEEE version, with the changed fields highlighted.
 - **Handles uncertain matches:** a reference without a confident match keeps your version, formatted in IEEE, and lists the closest records so you can pick one.
 - **Exports** the final list as formatted text for Word or Google Docs, plain text, `.rtf` or `.txt`, plus a `.csv` change log.
+
+## Retraction and concern check
+
+The Problematic Paper Screener has no public API, so this tool checks the same underlying data directly:
+
+- **Retraction Watch database.** The Feet of Clay detector is built on this database. Crossref now publishes it as part of each paper's record (the `updated-by` field).
+- **Publisher notices registered in Crossref:** retractions, withdrawals, removals, partial retractions and expressions of concern.
+- **PubMed links:** "Retraction in" and "Expression of concern in" links, plus the *Retracted Publication* type.
+- **OpenAlex** `is_retracted` flag, for papers found through OpenAlex.
+
+Flagged references are marked on their card with links to each notice and its source. They are also counted in a summary banner and a "Retracted or concern" filter, and marked in the final list. A checkbox adds a note such as `[Retracted. Retraction notice: doi: …]` to copied and downloaded lists. The `.csv` change log includes the flags.
+
+When a search lands on a retraction or concern notice rather than the article itself, the tool cites the article the notice applies to.
 
 ## IEEE conventions applied
 
@@ -43,4 +57,5 @@ Settings are stored only in your browser.
 - Titles are kept as each database publishes them, so some are in Title Case.
 - When PubMed has no abbreviation for a journal, a built-in ISO 4 / IEEE word list is used. Results are close to IEEE's official abbreviations but may not match them exactly.
 - Lens.org is not queried, because its API requires a personal access token.
+- The retraction check can only flag references it matches to a database record. References marked **Unverified** are not screened.
 - Always review references marked **Unverified**.
