@@ -114,6 +114,7 @@ details.settings summary { cursor: pointer; color: var(--muted); font-size: 0.85
 .flagmark { font: 600 0.68rem/1 var(--font-ui); letter-spacing: 0.05em; text-transform: uppercase; padding: 3px 6px; border-radius: 4px; margin-left: 6px; vertical-align: 2px; white-space: nowrap; }
 .flagmark.r3, .flagmark.r2 { background: var(--bad); color: var(--sheet); }
 .flagmark.r1 { background: var(--fix); color: var(--sheet); }
+select { font: 500 0.85rem var(--font-ui); padding: 6px 8px; border-radius: 7px; border: 1px solid var(--rule); background: var(--sheet); color: var(--ink); }
 .check { display: inline-flex; gap: 6px; align-items: center; font-size: 0.82rem; color: var(--muted); }
 .card-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .num { font: 600 0.95rem var(--font-ref); font-variant-numeric: tabular-nums; min-width: 2.2em; }
@@ -159,7 +160,7 @@ mark { background: var(--mark); color: var(--mark-ink); border-radius: 2px; padd
 <div class="wrap">
   <header>
     <h1>IEEE Reference Checker</h1>
-    <p class="lede">Paste or upload a reference list. Each entry is checked against Crossref, PubMed and OpenAlex, screened for retractions and expressions of concern, corrected where the record differs, and rewritten in IEEE style. Changed parts are highlighted so you can see exactly what was amended.</p>
+    <p class="lede">Paste or upload a reference list. Each entry is checked against Crossref, PubMed and OpenAlex, screened for retractions and expressions of concern, corrected where the record differs, and rewritten in IEEE style, or AMA style with every author listed. Changed parts are highlighted so you can see exactly what was amended.</p>
     <p class="pattern">A. B. Author, C. Author, and D. Author, “Title of article,” <i>Abbrev. Title of Journal</i>, vol. <i>x</i>, no. <i>x</i>, pp. <i>xxx–xxx</i>, Abbrev. Month, year, doi: <i>xxx</i>.</p>
   </header>
 
@@ -214,6 +215,12 @@ mark { background: var(--mark); color: var(--mark-ink); border-radius: 2px; padd
     <div class="row between">
       <h2 id="fin-h">IEEE reference list</h2>
       <div class="row">
+        <label class="check" for="style">Style
+          <select id="style">
+            <option value="ieee">IEEE</option>
+            <option value="ama">AMA (no et al.)</option>
+          </select>
+        </label>
         <button id="copy-rich" class="small">Copy formatted</button>
         <button id="copy-plain" class="small">Copy plain text</button>
         <button id="dl-rtf" class="small">Download .rtf</button>
@@ -715,8 +722,9 @@ function finalize(item) {
   item.segs = item.work ? buildIEEE(item.work) : [{ t: item.raw }];
   item.changes = useMatch ? diff(item, item.work, item.segs) : [];
   item.status = item.useOriginal ? "unverified" : useMatch ? (item.changes.length ? "corrected" : "verified") : (item.netFailed ? "error" : "unverified");
+  item.segsBy = { ieee: item.segs, ama: item.work ? buildAMA(item.work) : [{ t: item.raw }] };
   const changed = new Set(item.changes.map(c => c.field));
-  item.segs.forEach(s => s.hl = !!(s.f && changed.has(s.f)));
+  Object.values(item.segsBy).forEach(segs => segs.forEach(s => s.hl = !!(s.f && changed.has(s.f))));
   item.integrity = integrity(item.match?.updates);   // a retraction still applies when you keep your own version
 }
 
@@ -797,6 +805,7 @@ function confName(w) {
 /* ---------------------------------------------------------------- IEEE formatting */
 function initials(given) {
   return String(given || "").replace(/\./g, ". ").split(/\s+/).filter(Boolean)
+    .flatMap(w => /^[A-Z]{2,3}$/.test(w) ? w.split("") : [w])                 // "AJ" is two initials, not a name
     .map(w => w.split("-").map(p => p ? p[0].toUpperCase() + "." : "").join("-")).join(" ");
 }
 const fmtOne = a => a.family ? (initials(a.given) + " " + a.family).trim() : (a.name || "");
@@ -892,6 +901,74 @@ function buildIEEE(w) {
   out.used = used;
   return out;
 }
+/* ---------------------------------------------------------------- AMA formatting (11th ed., "no et al." variant: every author is listed) */
+const amaInitials = g => initials(g).replace(/\./g, "").replace(/\s+/g, "");          // "Jean-Paul" -> "J-P", "A. B." -> "AB"
+const amaOne = a => a.family ? (a.family + " " + amaInitials(a.given)).trim() : (a.name || "");
+function amaAuthors(list, etal) {
+  const n = (list || []).map(amaOne).filter(Boolean);
+  if (!n.length) return "";
+  return n.join(", ") + (etal ? ", et al" : "");   // "et al" only when your own reference left the other names out
+}
+const amaJournal = w => containerName(w).replace(/\./g, "").replace(/\bAmer\b/g, "Am");      // NLM style: no periods
+function amaProceedings(w) {
+  const c = String(w.container || "").trim();
+  return /^proc/i.test(c) || !c ? c : "Proceedings of the " + c;
+}
+function buildAMA(w) {
+  const out = [], used = new Set();
+  const T = (t, f, i) => { if (!t) return; if (f) used.add(f); out.push({ t: String(t), f: f || "", i: !!i }); };
+  const S = t => out.push({ t });
+  const end = () => { const l = out[out.length - 1]; if (l && !/[.?!]$/.test(l.t)) S("."); };
+  const pages = w.pages ? expandPages(w.pages).replace(/–/g, "-") : "";
+  const loc = () => { if (pages) { S(":"); T(pages, "pages"); } else if (w.articleNumber) { S(":"); T(w.articleNumber, "articleNumber"); } };
+  const year = w.year || "n.d.";
+  const pub = w.publisher ? w.publisher + "; " : "";
+  const au = amaAuthors(w.authors, w.etal);
+  if (au) { T(au, "authors"); end(); S(" "); }
+  switch (w.type) {
+    case "book":
+      T(w.title, "title", true); end();
+      if (w.edition) S(" " + ordinal(w.edition) + " ed.");
+      S(" " + pub); T(year, "year"); end();
+      break;
+    case "chapter": {
+      T(w.title, "title"); end(); S(" In: ");
+      if ((w.editors || []).length) S(amaAuthors(w.editors) + ", " + (w.editors.length > 1 ? "eds" : "ed") + ". ");
+      T(w.container, "container", true); end(); S(" " + pub); T(year, "year"); loc(); end();
+      break;
+    }
+    case "conference":
+      T(w.title, "title"); end(); S(" In: ");
+      T(amaProceedings(w), "container", true); end(); S(" " + pub); T(year, "year"); loc(); end();
+      break;
+    case "preprint": {
+      const arxiv = /10\.48550\/arxiv\./i.test(w.doi || "") || w.arxiv;
+      T(w.title, "title"); end(); S(" Preprint posted online "); T(year, "year"); S(". " + (arxiv ? "arXiv" : (w.institution || w.publisher || "Preprint"))); end();
+      break;
+    }
+    case "thesis":
+      T(w.title, "title", true); end(); S(" Dissertation. " + ((w.institution || w.publisher) ? (w.institution || w.publisher) + "; " : "")); T(year, "year"); end();
+      break;
+    case "journal":
+      T(w.title, "title"); end(); S(" ");
+      T(amaJournal(w), "container", true); S(". "); T(year, "year");
+      if (w.volume) { S(";"); T(w.volume, "volume"); }
+      if (w.issue) { S("("); T(w.issue, "issue"); S(")"); }
+      loc(); S(".");
+      break;
+    default:
+      T(w.title, "title"); end();
+      if (w.container) { S(" "); T(w.container, "container", true); end(); }
+      S(" " + (w.container ? "" : pub)); T(year, "year"); loc(); end();
+  }
+  if (w.doi) { S(" doi:"); T(w.doi, "doi"); }
+  out.used = used;
+  return out;
+}
+
+const STYLES = { ieee: { name: "IEEE", num: i => `[${i + 1}]` }, ama: { name: "AMA", num: i => `${i + 1}.` } };
+let style = STYLES[store.get("irc.style", "ieee")] ? store.get("irc.style", "ieee") : "ieee";
+const fmt = it => it.segsBy?.[style] || it.segs;
 const ordinal = n => { n = +n || n; if (typeof n !== "number") return n; const s = ["th", "st", "nd", "rd"], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
 const segsHTML = (segs, marks = true) => segs.map(s => { let h = esc(s.t); if (s.i) h = "<i>" + h + "</i>"; if (marks && s.hl) h = "<mark>" + h + "</mark>"; return h; }).join("");
 const segsText = segs => segs.map(s => s.t).join("");
@@ -943,7 +1020,7 @@ function cardHTML(it, idx) {
   } else {
     h += `<div><div class="label">Your reference</div><div class="orig">${esc(it.raw)}</div></div>`;
   }
-  if (it.segs) h += `<div><div class="label">IEEE</div><div class="ieee">${segsHTML(it.segs)}</div></div>`;
+  if (it.segs) h += `<div><div class="label">${STYLES[style].name}</div><div class="ieee">${segsHTML(fmt(it))}</div></div>`;
   if (ig.rank || ig.minor?.length) h += integrityHTML(ig);
   if (it.changes?.length) {
     h += `<ul class="changes">` + it.changes.map(c => `<li><span class="f">${FIELD_LABEL[c.field]}</span><span>${c.from ? `<del>${esc(c.from)}</del> → ` : `<span class="hint">added</span> `}<ins>${esc(c.to)}</ins></span></li>`).join("") + `</ul>`;
@@ -1003,17 +1080,18 @@ function renderFinal() {
   $("#final").hidden = !ready;
   if (!ready) return;
   $("#annotate-row").hidden = !items.some(i => i.integrity?.rank);
-  $("#final-list").innerHTML = items.map((it, i) => `<li><span>[${i + 1}]</span><span>${segsHTML(outSegs(it), false)}${it.integrity?.rank && !annotateOn() ? `<span class="flagmark r${it.integrity.rank}">${esc(it.integrity.label)}</span>` : ""}</span></li>`).join("");
+  $("#fin-h").textContent = STYLES[style].name + " reference list";
+  $("#final-list").innerHTML = items.map((it, i) => `<li><span>${STYLES[style].num(i)}</span><span>${segsHTML(outSegs(it), false)}${it.integrity?.rank && !annotateOn() ? `<span class="flagmark r${it.integrity.rank}">${esc(it.integrity.label)}</span>` : ""}</span></li>`).join("");
 }
 const annotateOn = () => $("#annotate").checked;
 /* With notes switched on, a flagged entry ends with e.g. "[Retracted. Retraction notice: doi: 10.xxxx]". */
 function outSegs(it) {
   const ig = it.integrity;
-  if (!annotateOn() || !ig?.rank) return it.segs;
+  if (!annotateOn() || !ig?.rank) return fmt(it);
   const u = ig.serious[0];
   const ref = u.doi ? "doi: " + u.doi : u.pmid ? "PMID " + u.pmid : "";
   const note = ig.rank >= 2 ? ig.label + (ref ? `. ${NOTICES[u.type].notice} notice: ${ref}` : "") : ig.label + (ref ? ": " + ref : "");
-  return [...it.segs, { t: ` [${note}]` }];
+  return [...fmt(it), { t: ` [${note}]` }];
 }
 function renderAll() { $("#list").innerHTML = ""; items.forEach(renderCard); renderSummary(); renderFinal(); }
 
@@ -1103,9 +1181,12 @@ drop.addEventListener("dragleave", () => drop.classList.remove("over"));
 drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("over"); takeFile(e.dataTransfer.files[0]); });
 
 /* ---------------------------------------------------------------- export */
-const finalPlain = () => items.map((it, i) => `[${i + 1}] ${segsText(outSegs(it))}`).join("\n");
-const finalHTML = () => `<ol style="list-style:none;padding:0;font-family:'Times New Roman',serif">` + items.map((it, i) => `<li>[${i + 1}] ${segsHTML(outSegs(it), false)}</li>`).join("") + `</ol>`;
+const finalPlain = () => items.map((it, i) => `${STYLES[style].num(i)} ${segsText(outSegs(it))}`).join("\n");
+const finalHTML = () => `<ol style="list-style:none;padding:0;font-family:'Times New Roman',serif">` + items.map((it, i) => `<li>${STYLES[style].num(i)} ${segsHTML(outSegs(it), false)}</li>`).join("") + `</ol>`;
 $("#annotate").addEventListener("change", renderFinal);
+const styleSel = $("#style");
+styleSel.value = style;
+styleSel.addEventListener("change", () => { style = styleSel.value; store.set("irc.style", style); items.forEach(renderCard); renderFinal(); });
 async function copy(plain, html) {
   try {
     if (html && window.ClipboardItem) await navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([html], { type: "text/html" }), "text/plain": new Blob([plain], { type: "text/plain" }) })]);
@@ -1125,16 +1206,16 @@ function download(name, text, type) {
 }
 const rtfEsc = s => s.replace(/[\\{}]/g, c => "\\" + c).replace(/[^\x00-\x7f]/g, c => `\\u${c.charCodeAt(0) > 32767 ? c.charCodeAt(0) - 65536 : c.charCodeAt(0)}?`);
 function rtf() {
-  const body = items.map((it, i) => `{\\pard\\li720\\fi-720\\tx720\\sa120 [${i + 1}]\\tab ` + outSegs(it).map(s => s.i ? `{\\i ${rtfEsc(s.t)}}` : rtfEsc(s.t)).join("") + `\\par}`).join("\n");
+  const body = items.map((it, i) => `{\\pard\\li720\\fi-720\\tx720\\sa120 ${STYLES[style].num(i)}\\tab ` + outSegs(it).map(s => s.i ? `{\\i ${rtfEsc(s.t)}}` : rtfEsc(s.t)).join("") + `\\par}`).join("\n");
   return `{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\f0\\fs20\n${body}\n}`;
 }
 function csv() {
   const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const rows = [["Ref", "Status", "Retraction / concern", "Notice", "Field", "Original", "Corrected", "Source", "Your reference", "IEEE reference"]];
+  const rows = [["Ref", "Status", "Retraction / concern", "Notice", "Field", "Original", "Corrected", "Source", "Your reference", STYLES[style].name + " reference"]];
   items.forEach((it, i) => {
     const u = it.integrity?.serious?.[0];
     const base = [i + 1, STATUS_TEXT[it.status], it.integrity?.label || "", u ? (u.doi ? "doi: " + u.doi : u.pmid ? "PMID " + u.pmid : u.note || "") : ""];
-    const tail = [it.work?.source || "", it.raw, segsText(it.segs)];
+    const tail = [it.work?.source || "", it.raw, segsText(fmt(it))];
     if (it.changes?.length) it.changes.forEach(c => rows.push([...base, FIELD_LABEL[c.field], c.from, c.to, ...tail]));
     else rows.push([...base, "", "", "", ...tail]);
   });
@@ -1142,8 +1223,8 @@ function csv() {
 }
 $("#copy-rich").addEventListener("click", () => copy(finalPlain(), finalHTML()));
 $("#copy-plain").addEventListener("click", () => copy(finalPlain()));
-$("#dl-txt").addEventListener("click", () => download("references-ieee.txt", finalPlain(), "text/plain"));
-$("#dl-rtf").addEventListener("click", () => download("references-ieee.rtf", rtf(), "application/rtf"));
+$("#dl-txt").addEventListener("click", () => download(`references-${style}.txt`, finalPlain(), "text/plain"));
+$("#dl-rtf").addEventListener("click", () => download(`references-${style}.rtf`, rtf(), "application/rtf"));
 $("#dl-csv").addEventListener("click", () => download("reference-changes.csv", "﻿" + csv(), "text/csv"));
 
 /* ---------------------------------------------------------------- start */

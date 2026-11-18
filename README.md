@@ -38,6 +38,17 @@ When a search lands on a retraction or concern notice rather than the article it
 - `vol.`, `no.` and `pp.` are used, with en-dash page ranges and abbreviated months.
 - A DOI is added to every reference that has one.
 
+## AMA (no et al.) style
+
+The **Style** menu above the final list switches all output between IEEE and AMA style. The AMA option uses the AMA Manual of Style 11th edition, with every author listed instead of the usual three followed by et al. The cards, copied text, downloads and `.csv` all follow the chosen style, and your choice is remembered in your browser.
+
+- Authors appear as surname plus initials, with no periods or spaces: `LeCun Y, Bengio Y, Hinton G.`
+- Journal names use NLM abbreviations without periods, in italics: `N Engl J Med`, `JAMA`.
+- Journal articles follow this pattern: `Year;Vol(Issue):pages. doi:10.xxxx`. Page ranges are given in full with a hyphen.
+- Conference papers and chapters use `In: Proceedings…` and `In: Editors, eds. Book Title. Publisher; Year:pages`.
+- References are numbered `1.`, `2.`, …
+- If your own reference ended with "et al." and no database match supplied the full author list, "et al" is kept, because the missing names aren't known.
+
 ## Running it locally
 
 The tool is one self-contained HTML file. Open `index.html` in any modern browser. It needs an internet connection to reach the databases. Your reference list is sent only to Crossref, PubMed and OpenAlex.
@@ -54,7 +65,7 @@ Settings are stored only in your browser.
 
 ## Limitations
 
-- Titles are kept as each database publishes them, so some are in Title Case.
+- Titles are kept as each database publishes them, so some are in Title Case. AMA asks for sentence case, so check titles in that style.
 - When PubMed has no abbreviation for a journal, a built-in ISO 4 / IEEE word list is used. Results are close to IEEE's official abbreviations but may not match them exactly.
 - Lens.org is not queried, because its API requires a personal access token.
 - The retraction check can only flag references it matches to a database record. References marked **Unverified** are not screened.
