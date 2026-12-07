@@ -1,6 +1,6 @@
 # Reference Checker
 
-Paste or upload a reference list from a research paper. Each reference is checked against open bibliographic databases, corrected where the published record differs, and rewritten in IEEE style.
+Paste or upload a reference list from a research paper. Each reference is checked against open bibliographic databases, corrected where the published record differs, and rewritten in IEEE or AMA no-et-al style.
 
 **Use it online:** https://cjleonard.github.io/refchecker/
 
@@ -13,8 +13,8 @@ Paste or upload a reference list from a research paper. Each reference is checke
   - Uses PubMed for official journal abbreviations and full page ranges.
 - **Screens for retractions and expressions of concern**, the same check that Guillaume Cabanac's *Feet of Clay* detector in the [Problematic Paper Screener](https://dbrech.irit.fr/pls/apex/f?p=9999:1) runs on reference lists. Details are under [Retraction and concern check](#retraction-and-concern-check).
 - **Corrects** authors, title, journal, volume, issue, pages, year and DOI. It flags DOIs that point to a different paper.
-- **Shows its work:** each reference gets a status (Verified, Corrected or Unverified). Your original appears next to the IEEE version, with the changed fields highlighted.
-- **Handles uncertain matches:** a reference without a confident match keeps your version, formatted in IEEE, and lists the closest records so you can pick one.
+- **Shows its work:** each reference gets a status (Verified, Corrected or Unverified). Your original appears next to the IEEE/AMA version, with the changed fields highlighted.
+- **Handles uncertain matches:** a reference without a confident match keeps your version, formatted in IEEE/AMA, and lists the closest records so you can pick one.
 - **Exports** the final list as formatted text for Word or Google Docs, plain text, `.rtf` or `.txt`, plus a `.csv` change log.
 
 ## Retraction and concern check
