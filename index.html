@@ -55,8 +55,6 @@ header { display: grid; gap: 6px; }
 h1 { font: 600 1.75rem/1.15 var(--font-ref); margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
 h2 { font: 600 0.78rem/1 var(--font-ui); text-transform: uppercase; letter-spacing: 0.09em; color: var(--muted); margin: 0; }
 .lede { color: var(--muted); margin: 0; max-width: 68ch; }
-.pattern { font: 0.82rem/1.5 var(--font-ref); color: var(--muted); border-left: 2px solid var(--rule); padding-left: 10px; margin: 4px 0 0; overflow-wrap: anywhere; }
-.pattern i { font-style: italic; }
 
 .sheet { background: var(--sheet); border: 1px solid var(--rule); border-radius: 10px; padding: 18px; display: grid; gap: 14px; min-width: 0; }
 .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
@@ -161,7 +159,6 @@ mark { background: var(--mark); color: var(--mark-ink); border-radius: 2px; padd
   <header>
     <h1>Reference Checker</h1>
     <p class="lede">Paste or upload a reference list. Each entry is checked against Crossref, PubMed and OpenAlex, screened for retractions and expressions of concern, corrected where the record differs, and rewritten in IEEE style, or AMA style with every author listed. Changed parts are highlighted so you can see exactly what was amended.</p>
-    <p class="pattern">A. B. Author, C. Author, and D. Author, “Title of article,” <i>Abbrev. Title of Journal</i>, vol. <i>x</i>, no. <i>x</i>, pp. <i>xxx–xxx</i>, Abbrev. Month, year, doi: <i>xxx</i>.</p>
   </header>
 
   <section class="sheet" aria-labelledby="in-h">
