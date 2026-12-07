@@ -1,4 +1,4 @@
-# IEEE Reference Checker
+# Reference Checker
 
 Paste or upload a reference list from a research paper. Each reference is checked against open bibliographic databases, corrected where the published record differs, and rewritten in IEEE style.
 
