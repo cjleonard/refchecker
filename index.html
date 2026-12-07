@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=JetBrains+Mono:wght@400;500&display=swap">
 <style>
-/* Layout: one working column — input sheet, then a proofing list of reference cards, then the clean IEEE list. */
+/* Layout: two halves — input on the left; proofing cards, then the clean reference list, on the right. One column on narrow screens. */
 :root {
   --bg: #f3f4f7;
   --sheet: #ffffff;
@@ -42,6 +42,7 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0; background: var(--bg); color: var(--ink);
@@ -50,7 +51,15 @@ body {
   padding-right: max(16px, env(safe-area-inset-right, 0px));
   padding-block: 28px 64px;
 }
-.wrap { max-width: 980px; margin: 0 auto; display: grid; gap: 22px; }
+.wrap { max-width: 1680px; margin: 0 auto; display: grid; gap: 22px; }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; align-items: start; }
+.col { display: grid; gap: 22px; min-width: 0; }
+.list:empty { display: none; }
+@media (min-width: 900px) {
+  .cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .col.left { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; }
+  #input { min-height: max(220px, calc(100vh - 330px)); }
+}
 header { display: grid; gap: 6px; }
 h1 { font: 600 1.75rem/1.15 var(--font-ref); margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
 h2 { font: 600 0.78rem/1 var(--font-ui); text-transform: uppercase; letter-spacing: 0.09em; color: var(--muted); margin: 0; }
@@ -161,6 +170,8 @@ mark { background: var(--mark); color: var(--mark-ink); border-radius: 2px; padd
     <p class="lede">Paste or upload a reference list. Each entry is checked against Crossref, PubMed and OpenAlex, screened for retractions and expressions of concern, corrected where the record differs, and rewritten in IEEE style, or AMA style with every author listed. Changed parts are highlighted so you can see exactly what was amended.</p>
   </header>
 
+  <div class="cols">
+  <div class="col left">
   <section class="sheet" aria-labelledby="in-h">
     <div class="row between">
       <h2 id="in-h">Your reference list</h2>
@@ -195,12 +206,16 @@ mark { background: var(--mark); color: var(--mark-ink); border-radius: 2px; padd
     </details>
   </section>
 
-  <section id="results" class="sheet" hidden aria-labelledby="res-h">
+  </div>
+
+  <div class="col right">
+  <section id="results" class="sheet" aria-labelledby="res-h">
     <div class="row between">
       <h2 id="res-h">Checked references</h2>
       <span class="hint" id="status-line"></span>
     </div>
-    <div class="progress" aria-hidden="true"><div id="bar"></div></div>
+    <p class="hint" id="empty-hint" style="margin:0">Results appear here after you click Check references.</p>
+    <div class="progress" id="progress" aria-hidden="true" hidden><div id="bar"></div></div>
     <div id="banner" class="banner" hidden></div>
     <div id="flag-banner" class="banner flagged" hidden></div>
     <div class="summary" id="filters" role="group" aria-label="Filter by result"></div>
@@ -210,7 +225,7 @@ mark { background: var(--mark); color: var(--mark-ink); border-radius: 2px; padd
 
   <section id="final" class="sheet final" hidden aria-labelledby="fin-h">
     <div class="row between">
-      <h2 id="fin-h">IEEE reference list</h2>
+      <h2 id="fin-h">Reference list</h2>
       <div class="row">
         <label class="check" for="style">Style
           <select id="style">
@@ -228,6 +243,8 @@ mark { background: var(--mark); color: var(--mark-ink); border-radius: 2px; padd
     <label class="check" for="annotate" id="annotate-row" hidden><input type="checkbox" id="annotate"> Add retraction and concern notes to copied and downloaded lists</label>
     <ol id="final-list"></ol>
   </section>
+  </div>
+  </div>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
@@ -1077,7 +1094,6 @@ function renderFinal() {
   $("#final").hidden = !ready;
   if (!ready) return;
   $("#annotate-row").hidden = !items.some(i => i.integrity?.rank);
-  $("#fin-h").textContent = STYLES[style].name + " reference list";
   $("#final-list").innerHTML = items.map((it, i) => `<li><span>${STYLES[style].num(i)}</span><span>${segsHTML(outSegs(it), false)}${it.integrity?.rank && !annotateOn() ? `<span class="flagmark r${it.integrity.rank}">${esc(it.integrity.label)}</span>` : ""}</span></li>`).join("");
 }
 const annotateOn = () => $("#annotate").checked;
@@ -1099,7 +1115,7 @@ async function runAll() {
   if (!parsed.length) { toast("Paste at least one reference first."); return; }
   items = parsed.map(p => ({ ...p, id: nextId++, status: "pending" }));
   running = true; filter = "all";
-  $("#run").disabled = true; $("#results").hidden = false;
+  $("#run").disabled = true; $("#empty-hint").hidden = true; $("#progress").hidden = false;
   renderAll();
   let cursor = 0;
   const worker = async () => {
